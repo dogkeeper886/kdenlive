@@ -66,6 +66,13 @@
   - stale when: the repo publishes its own packages
   - drifts when these change:
     - packaging/flatpak/README.md
+- path: mcp/ACTIONS.md
+  - purpose: Holds the contract of each tool an agent can use: input, answer and errors
+  - stale when: never
+  - drifts when these change:
+    - src/core.h
+    - src/timeline2/model/timelinefunctions.hpp
+    - src/timeline2/model/timelinemodel.hpp
 - path: mcp/PLAN.md
   - purpose: Plans how an AI agent controls Kdenlive through MCP
   - stale when: all its steps are released
@@ -83,3 +90,9 @@
   - stale when: the copied code is removed
   - drifts when these change:
     - src/lib/external/kiss_fft/CMakeLists.txt
+- path: .claude/skills/kdenlive-build/SKILL.md
+  - purpose: Tells an agent how to build, test and start Kdenlive from the local source on Rocky Linux 9
+  - stale when: Rocky Linux offers the libraries that build.sh builds
+  - drifts when these change:
+    - .claude/skills/kdenlive-build/build.sh
+    - CMakeLists.txt

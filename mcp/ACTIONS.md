@@ -1,0 +1,128 @@
+# What an agent can ask Kdenlive
+
+The contract between an AI agent and Kdenlive: each tool, its answer and its errors. It follows Playwright MCP: the agent lists the parts of the window, acts on one by its number, and reads what changed.
+
+Status: draft. Nothing here is built yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
+
+## How Kdenlive answers
+
+Playwright puts a small helper inside the web page. This fork puts a helper inside Kdenlive, because only code inside Kdenlive can read the timeline: from outside it is a drawing.
+
+```
+Agent          click e34
+  |  MCP
+kdenlive_mcp   passes it on
+  |  JSON-RPC, local socket
+Helper         inside Kdenlive: finds part e34, checks it, acts, waits, compares
+  |
+Answer         result or error, dialog, messages, what changed
+```
+
+## The list of parts
+
+`snapshot` returns text like this:
+
+```
+project: october.kdenlive, unsaved changes, 60 fps, playhead 21325, revision 7
+- window "october.kdenlive"
+  - toolbar "Main Toolbar"
+    - button "Save" [ref=e34]
+    - button "Undo" [disabled] [ref=e35]
+  - timeline
+    - track "V1" video [ref=e43]
+      - clip "13-04-57.avi" start=829 length=2573 [ref=e44]
+      - gap start=3402 length=120
+    - track "A1" audio [locked] [ref=e60]
+```
+
+| Part of the window | Where the helper reads it | Tried |
+|---|---|---|
+| Menus, buttons, tabs, fields, dialogs | Qt's accessibility data (`QAccessible`), read from inside | Yes: 279 parts visible, 130 with a name |
+| Timeline: tracks, clips, gaps, markers | `TimelineItemModel` | Clips yes, all 120. Tracks, gaps and markers no |
+| Project line at the top | Project, monitor, undo stack | Partly |
+
+- **A number belongs to one part.** It stays the same while the part, its role and its name stay the same, as in Playwright. A number that is no longer valid gives an error, never a guess.
+- **A part without a name** is listed with its tooltip or its internal name.
+- **All times are frames.** The project line gives the frames per second.
+- **The revision** goes up with each edit, undo and redo, whoever made it.
+
+## What every answer holds
+
+| Section | Holds | Like |
+|---|---|---|
+| `status` | `completed` or `failed` | schema.org `actionStatus` |
+| `error` | Why it failed, in one sentence | schema.org `error`, MCP `isError` |
+| `dialog` | The open dialog: its text and its buttons with numbers | Playwright "Modal state" |
+| `messages` | Messages Kdenlive showed **since this call started** | Playwright "Events" |
+| `changed` | The lines removed and added in the list | Playwright snapshot changes |
+| `revision` | The revision after the call | |
+
+Three rules the tests showed to be needed:
+
+1. **Report what changed, not only "done".** A click on a clip missed, moved the playhead instead, and gave no error. Only the list showed it.
+2. **Give only new messages.** After a successful cut, the message line still showed the error from the action before it.
+3. **Answer when a dialog opens.** An action that opens a dialog returns only after the dialog closes, so the helper must not wait for it.
+
+## Tools
+
+### Look
+
+| Tool | Input | Answers with | Kdenlive part |
+|---|---|---|---|
+| `snapshot` | `target` (optional part number) | The list, whole or below one part | See the table above |
+| `take_screenshot` | `target`: `window`, or `frame` with a position | A picture | The window, `MonitorProxy::extractFrame` |
+
+### Act on the window
+
+| Tool | Input | Does | Fails when |
+|---|---|---|---|
+| `click` | `ref` | Presses a button, opens a menu or a tab. On a clip, it selects the clip | The part is gone, hidden or disabled, or a dialog covers it |
+| `type` | `ref`, `text` | Replaces the text of a field | The part takes no text |
+| `handle_dialog` | `button` (its text or number) | Presses that button | No dialog is open, or it has no such button |
+
+While a dialog is open, every tool but `snapshot`, `take_screenshot`, `click`, `type` and `handle_dialog` fails and names the dialog.
+
+**Clips are selected through `TimelineModel::requestAddToSelection`, not with the mouse.** Tried: the mouse missed, the function worked.
+
+### Edit the timeline
+
+| Tool | Input | Does | Fails when |
+|---|---|---|---|
+| `cut_range` | `from`, `to`, `revision`, `tracks` (default: all) | Removes the range on those tracks and closes the gap, as one undo step | The revision is old, the range is empty or outside the project, or a track in it is locked |
+| `undo` | `revision` | Undoes the last step and names it | There is nothing to undo, or the revision is old |
+
+What the code says about `cut_range`:
+
+- It calls `TimelineFunctions::extractZoneWithUndo`. Kdenlive's own "extract" command uses a marked zone when there is one, so it could cut a different range.
+- `extractZoneWithUndo` **skips a locked track and still reports success**. The picture could then move while the sound stays. The helper checks for locked tracks first.
+- When it fails halfway, the helper undoes the part that was done and adds no undo step.
+- It does not move the markers. `TimelineController::extractZone` shows how.
+
+`undo` uses the project's undo stack (`Core::undoStack`). The window's own list of actions does not hold it.
+
+### Listen
+
+| Tool | Input | Answers with | Kdenlive part |
+|---|---|---|---|
+| `find_pauses` | `ref` of a clip or track, `min_length`, `threshold` | Each silent range in timeline frames, with its loudness | None: `kdenlive_mcp` reads the recording with ffmpeg |
+
+`find_pauses` changes nothing. The agent decides which ranges to pass to `cut_range`, and starts from the last one, because each cut moves everything after it.
+
+## Example: a refused cut
+
+```
+cut_range  from=4200 to=4440 revision=7
+
+status:    failed
+error:     Track A1 is locked. Unlock it or leave it out of tracks.
+changed:   nothing
+revision:  7
+```
+
+## Not proven yet
+
+- The whole loop in a visible window. The probe ran hidden.
+- Undo through the undo stack. The probe looked for it in the wrong place.
+- File choosers drawn by the desktop. They may not be part of Kdenlive's window, so the helper may not see them.
+- The size of the list for a long project with many clips.
+- How well pauses are found in real recordings.

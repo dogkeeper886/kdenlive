@@ -4,7 +4,7 @@
 
 **First real job:** find the pauses in a voice recording, cut them, close the gaps, and confirm the result.
 
-Status: draft. Nothing here is built yet.
+Status: the unchanged fork builds and runs (step 1). The agent control is not built yet.
 
 ## Room to adjust
 
@@ -19,7 +19,7 @@ Agent (Claude Code, ...)
    |  MCP, over stdin/stdout
 kdenlive_mcp          mcp/        new program, built and installed with Kdenlive
    |  JSON-RPC, over a local socket
-Agent service         src/agent/  new code inside Kdenlive
+Helper                src/agent/  new code inside Kdenlive
    |  function calls
 Kdenlive              timeline, monitors, messages, undo
 ```
@@ -27,11 +27,12 @@ Kdenlive              timeline, monitors, messages, undo
 | Layer | Its one job | Must not do |
 |---|---|---|
 | `kdenlive_mcp` | Translate MCP calls, and listen to audio files | Edit the project file |
-| Agent service | Run an action, then report what happened | Know anything about MCP |
+| Helper | List the parts, act on one, report what changed | Know anything about MCP |
 | Kdenlive | Edit, undo, draw | Change for the agent's sake, except for small hooks |
 
 ### Why this shape
 
+- **A helper inside, like Playwright.** Playwright controls a web page through a small helper inside the page. Only code inside Kdenlive can read the timeline, because from outside it is a drawing.
 - **Separate program, same repo.** `renderer/` already works this way: `kdenlive_render` is built with Kdenlive, installed next to it, and sends JSON over a local socket that only the same user can open (`src/render/renderserver.cpp`).
 - **Local socket, not D-Bus.** One connection can carry structured results, errors and change notices. This replaces the earlier D-Bus idea.
 - **MCP stays outside Kdenlive.** When MCP changes, only `mcp/` changes.
@@ -47,43 +48,34 @@ Kdenlive              timeline, monitors, messages, undo
 | What every reply contains | [Playwright MCP](https://playwright.dev/mcp/snapshots): result, error, open dialog, fresh snapshot |
 | Edit code to reuse | [D-Ogi/kdenlive](https://github.com/D-Ogi/kdenlive) `src/scripting/` (GPL-3.0-or-later, keep the credit) |
 
-## First actions
+## Tools
 
-| Action | Does | Kdenlive code it uses |
-|---|---|---|
-| `get_status` | Project, playhead, unsaved changes, running jobs, open dialog, last message | `Core::displayMessage` and others |
-| `get_timeline` | Tracks, clips, gaps, markers, revision number | `TimelineItemModel` |
-| `see` | Picture of the window or of one video frame | Monitor, window |
-| `find_pauses` | Silent parts of a clip, in timeline time | None: reads the recording with the bundled ffmpeg |
-| `cut_range` | Remove a time range and close the gap, as one undo step | `TimelineFunctions::extractZone` |
-| `undo` | Undo the last step | Undo stack |
-
-**Every reply says:** did it work, what changed, the new revision, and any message or dialog Kdenlive showed.
-
-**Every edit names the revision it was based on.** If the user changed the timeline in between, the edit is refused and the agent reads the timeline again.
+[`ACTIONS.md`](ACTIONS.md) holds the contract: each tool, its answer and its errors. It follows Playwright MCP: list the parts, act on one by its number, read what changed.
 
 ## Steps
 
 Each step ends with a check. The next one starts after the owner agrees.
 
-1. **Build the fork unchanged**, from v26.12.0, as a Flatpak.
+1. **Build the fork unchanged**, from v26.12.0, with the `kdenlive-build` skill. *Done on 2026-12-12.*
    Check: it opens a copy of a real project, and the installed Kdenlive still works.
-2. **Make the fork stand on its own:** see "Files that only serve KDE" below.
-   Check: GitHub builds and tests the fork, and no document or button sends this fork's users to KDE by mistake.
-3. **Write the contract:** `mcp/ACTIONS.md`, with the input, reply and errors of each action above.
+2. **Write the contract:** [`ACTIONS.md`](ACTIONS.md).
    Check: the owner approves it.
-4. **One thin line through all layers:** only `get_status`.
-   Check: Claude Code starts `kdenlive_mcp` and reports the name of the open project.
-5. **See:** `get_timeline`, `see`, messages and dialogs.
-   Check: the agent reports a refused action and an open dialog correctly.
-6. **Act:** `cut_range` and `undo`.
-   Check: automated tests in `tests/`, and the owner watches a cut and an undo happen in the window.
-7. **Listen:** `find_pauses`.
+3. **One thin line through all layers:** `snapshot`, with the project line and the buttons only.
+   Check: Claude Code starts `kdenlive_mcp`, names the open project and lists the toolbar.
+4. **Look and act on the window:** the timeline in `snapshot`, `take_screenshot`, `click`, `type`, `handle_dialog`.
+   Check: the agent reports a refused action and an open dialog correctly, and selects a clip by its number.
+5. **Edit:** `cut_range` and `undo`.
+   Check: automated tests in `tests/`, including a locked track, and the owner watches a cut and an undo happen in the window.
+6. **Listen:** `find_pauses`.
    Check: compare with the 51 sections the owner cut by hand from the October 2026 recordings.
-8. **The whole job:** the agent removes the pauses from a copy of the October project.
+7. **The whole job:** the agent removes the pauses from a copy of the October project.
    Check: the owner reviews the result in Kdenlive.
-9. **Release:** setup guide, a Flatpak other people can install, and a second look at every document.
+8. **Make the fork stand on its own:** see "Files that only serve KDE" below.
+   Check: GitHub builds and tests the fork, and no document or button sends this fork's users to KDE by mistake.
+9. **Release:** setup guide, a package other people can install, and a second look at every document.
    Check: it works for a fresh user account by following the guide only.
+
+**Changed on 2026-12-12:** "Make the fork stand on its own" moved from step 2 to step 8, because no step before the release depends on it. Until then the tests run on the owner's PC, not on GitHub. Step 1 uses a direct build instead of a Flatpak, because the owner wants to know that the code builds before choosing a package.
 
 ## Files that only serve KDE
 
@@ -96,7 +88,7 @@ Looked at on 2026-12-12, at v26.12.0. These are recommendations. `DOCS-MAP.md` h
 | `.well-known/` | Delete, with its entry in `REUSE.toml` | Points to KDE's funding page |
 | `packaging/snap/`, `snapcraft.yaml` | Delete, with the entry in `REUSE.toml` | KDE switched its own Snap build off because it fails |
 | `packaging/kdenlive-lnx-withalldeps.sh`, `packaging/kdenlive-msys2.sh` | Delete | Last real update in 2019, for Qt 5. Nothing uses them |
-| `.flatpak-manifest.json`, `packaging/flatpak/` | Keep and update | This is how the fork is built. It needs the fork's app ID |
+| `.flatpak-manifest.json`, `packaging/flatpak/` | Keep and update | One way to package the fork for other people. It needs the fork's app ID |
 | `README.md` | Rewrite | Describes KDE's project and sends contributors there |
 | `dev-docs/contributing.md` | Rewrite | Describes merge requests and releases on KDE's GitLab |
 | `dev-docs/packaging.md` | Delete | Lists KDE's package locations and a retired PPA. No file links to it |
@@ -135,10 +127,12 @@ If Kdenlive isn't open, every action answers "Kdenlive is not running" instead o
 
 ## Not proven yet
 
-- That the fork builds on Rocky Linux 9. Only the Flatpak route is realistic there.
-- That two Flatpak processes of the same app can share the socket. Step 4 tests this.
-- That Kdenlive's app ID can be changed without side effects. Step 1 tests this.
-- That pauses can be found reliably in these recordings. Step 7 tests this.
+- That two Flatpak processes of the same app can share the socket. Step 9 tests this, if the package is a Flatpak.
+- That Kdenlive's app ID can be changed without side effects. Step 8 tests this.
+- That pauses can be found reliably in these recordings. Step 6 tests this.
+- Why `titlertest` fails in the build on Rocky Linux 9. The other 40 tests pass.
+
+[`ACTIONS.md`](ACTIONS.md) lists what is not proven about the tools.
 
 ## Not in the first version
 
