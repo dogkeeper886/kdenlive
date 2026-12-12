@@ -61,6 +61,10 @@
       <label>Open last project on startup.</label>
       <default>false</default>
     </entry>
+    <entry name="agentControl" type="Bool">
+      <label>Let AI agents on this computer control Kdenlive.</label>
+      <default>false</default>
+    </entry>
     <entry name="crashrecovery" type="Bool">
       <label>Enable autosave.</label>
       <default>true</default>

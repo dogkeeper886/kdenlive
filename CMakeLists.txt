@@ -227,6 +227,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE TRUE)
 # Sources
 add_subdirectory(src)
 add_subdirectory(renderer)
+add_subdirectory(mcp)
 add_subdirectory(thumbnailer)
 add_subdirectory(data)
 

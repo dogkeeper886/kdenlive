@@ -70,6 +70,9 @@
   - purpose: Holds the contract of each tool an agent can use: input, answer and errors
   - stale when: never
   - drifts when these change:
+    - mcp/kdenlive_mcp.cpp
+    - src/agent/agentserver.cpp
+    - src/agent/windowsnapshot.cpp
     - src/core.h
     - src/timeline2/model/timelinefunctions.hpp
     - src/timeline2/model/timelinemodel.hpp

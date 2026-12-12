@@ -2,7 +2,7 @@
 
 The contract between an AI agent and Kdenlive: each tool, its answer and its errors. It follows Playwright MCP: the agent lists the parts of the window, acts on one by its number, and reads what changed.
 
-Status: draft. Nothing here is built yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
+Status: `snapshot` is built, without the timeline, the revision and the other sections of the answer. The other tools are not built yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
 
 ## How Kdenlive answers
 
@@ -124,5 +124,7 @@ revision:  7
 - The whole loop in a visible window. The probe ran hidden.
 - Undo through the undo stack. The probe looked for it in the wrong place.
 - File choosers drawn by the desktop. They may not be part of Kdenlive's window, so the helper may not see them.
-- The size of the list for a long project with many clips.
+- The size of the list for a long project with many clips. The window alone, without the timeline, is about 200 lines and takes 75 ms.
+- How to tell two parts with the same name apart. Both monitors have a button "Rewind", and the list doesn't say which monitor it belongs to, because Kdenlive's panels have no name of their own.
+- Parts without a name or a tooltip. 34 of the 195 parts have only a role and a number.
 - How well pauses are found in real recordings.
