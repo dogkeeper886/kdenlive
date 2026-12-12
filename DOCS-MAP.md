@@ -1,0 +1,85 @@
+- path: .gitlab/issue_templates/Default.md
+  - purpose: Sends people who open an issue on KDE's GitLab to KDE's bug tracker
+  - stale when: the repo takes its issues on GitHub
+  - drifts when these change: none
+- path: .gitlab/issue_templates/Release.md
+  - purpose: Checklist KDE's team follows to publish a Kdenlive release
+  - stale when: someone other than KDE releases this repo
+  - drifts when these change: none
+- path: README.md
+  - purpose: Introduces Kdenlive and sends contributors to KDE
+  - stale when: never
+  - drifts when these change:
+    - data/pics/kdenlive-logo.png
+    - dev-docs/architecture.md
+    - dev-docs/build.md
+    - dev-docs/coding.md
+    - dev-docs/mlt-intro.md
+    - mcp/PLAN.md
+- path: benchmark/README.md
+  - purpose: Shows how to run the timeline benchmark and compare two results
+  - stale when: the benchmark folder is removed
+  - drifts when these change:
+    - benchmark/CMakeLists.txt
+    - benchmark/compare.py
+- path: data/effects/README.md
+  - purpose: Explains the XML that describes an effect and its settings
+  - stale when: never
+  - drifts when these change:
+    - data/preferred_effects.txt
+- path: data/resourceproviders/README.md
+  - purpose: Explains the JSON that adds an online media provider
+  - stale when: never
+  - drifts when these change: none
+- path: dev-docs/architecture.md
+  - purpose: Describes how Kdenlive and its libraries fit together
+  - stale when: never
+  - drifts when these change:
+    - src/core.cpp
+    - src/mainwindow.cpp
+- path: dev-docs/build.md
+  - purpose: Explains how to build, test and debug Kdenlive
+  - stale when: never
+  - drifts when these change:
+    - CMakeLists.txt
+    - extract_i18n_strings.sh
+- path: dev-docs/coding.md
+  - purpose: Gives coding rules for locales and settings, and links to learning material
+  - stale when: never
+  - drifts when these change:
+    - src/kdenlivesettings.kcfg
+- path: dev-docs/contributing.md
+  - purpose: Describes KDE's merge requests, branches and release schedule
+  - stale when: changes come in through GitHub pull requests
+  - drifts when these change: none
+- path: dev-docs/fileformat.md
+  - purpose: Documents the .kdenlive project file and its versions
+  - stale when: never
+  - drifts when these change:
+    - src/doc/documentvalidator.cpp
+- path: dev-docs/mlt-intro.md
+  - purpose: Introduces the MLT ideas Kdenlive relies on
+  - stale when: never
+  - drifts when these change: none
+- path: dev-docs/packaging.md
+  - purpose: Lists where KDE keeps each package, and how to update the old PPA
+  - stale when: the repo publishes its own packages
+  - drifts when these change:
+    - packaging/flatpak/README.md
+- path: mcp/PLAN.md
+  - purpose: Plans how an AI agent controls Kdenlive through MCP
+  - stale when: all its steps are released
+  - drifts when these change:
+    - renderer/CMakeLists.txt
+    - src/render/renderserver.cpp
+- path: packaging/flatpak/README.md
+  - purpose: Explains how to build the Flatpak from this repo
+  - stale when: never
+  - drifts when these change:
+    - .flatpak-manifest.json
+    - packaging/flatpak/org.kde.kdenlive-dependencies.json
+- path: src/lib/external/kiss_fft/README.md
+  - purpose: Records where the copied kiss_fft code comes from
+  - stale when: the copied code is removed
+  - drifts when these change:
+    - src/lib/external/kiss_fft/CMakeLists.txt
