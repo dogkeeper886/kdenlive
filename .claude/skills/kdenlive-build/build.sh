@@ -2,8 +2,8 @@
 # Build this Kdenlive source on Rocky Linux 9, without Flatpak or a container.
 #   build.sh packages     install the compiler, Qt and other packages (sudo, once per PC)
 #   build.sh libs         build the libraries Rocky 9 lacks or has too old; skips finished ones
-#   build.sh app          build and install Kdenlive and its tests
-#   build.sh test         run Kdenlive's own tests
+#   build.sh app          build and install Kdenlive
+#   build.sh test         build and run Kdenlive's own tests
 #   build.sh run [FILE]   start the build with its own settings
 # Everything but the packages goes into $KDENLIVE_LOCAL (default ~/kdenlive-local).
 set -eo pipefail
@@ -22,7 +22,7 @@ qt6-qt5compat-devel qt6-qtspeech-devel
 ffmpeg-devel frei0r-plugins frei0r-devel rubberband-devel sox-devel fftw-devel libsamplerate-devel
 libebur128-devel ladspa-devel vid.stab-devel SDL2-devel alsa-lib-devel libvorbis-devel pulseaudio-libs-devel
 rnnoise-devel opencv-devel libexif-devel imath-devel eigen3-devel
-libxml2-devel libxslt-devel docbook-style-xsl docbook-dtds perl-URI libarchive-devel bzip2-devel xz-devel
+python3-lxml bzip2 libxml2-devel libxslt-devel docbook-style-xsl docbook-dtds perl-URI libarchive-devel bzip2-devel xz-devel
 libzstd-devel libcanberra-devel lmdb-devel libmount-devel libblkid-devel libacl-devel libattr-devel polkit-devel
 openssl-devel giflib-devel libmtp-devel systemd-devel NetworkManager-libnm-devel qrencode-devel
 libxkbcommon-devel xcb-util-keysyms-devel xcb-util-wm-devel libXfixes-devel libXcursor-devel libSM-devel
@@ -69,6 +69,11 @@ build_library() { # name source options
   esac && cmake -GNinja -S "$src" -B "$build" $3 && ninja -C "$build" -j"$JOBS" && ninja -C "$build" install
 }
 
+configure() { # ON or OFF: with Kdenlive's own tests or without
+  cmake -GNinja -S "$SRC" -B "$OUT/build/kdenlive" -DCMAKE_INSTALL_PREFIX="$P" -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+    -DRELEASE_BUILD=OFF -DBUILD_TESTING="$1" -DKDE_INSTALL_USE_QT_SYS_PATHS=OFF
+}
+
 failed() { echo "FAILED $1, log: $2"; grep -E "CMake Error|error:|not found|^ \* .*(QMLModule|,)" "$2" | tail -15; exit 1; }
 
 case $1 in
@@ -89,12 +94,11 @@ case $1 in
     echo "all libraries are ready" ;;
   app)
     use_prefix; mkdir -p "$OUT/logs"; log=$OUT/logs/kdenlive.log
-    { cmake -GNinja -S "$SRC" -B "$OUT/build/kdenlive" -DCMAKE_INSTALL_PREFIX="$P" -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-        -DRELEASE_BUILD=OFF -DBUILD_TESTING=ON -DKDE_INSTALL_USE_QT_SYS_PATHS=OFF \
-      && ninja -C "$OUT/build/kdenlive" -j"$JOBS" && ninja -C "$OUT/build/kdenlive" install; } >"$log" 2>&1 || failed kdenlive "$log"
-    echo "ok $("$P/bin/kdenlive" --version), built from $SRC" ;;
+    { configure OFF && ninja -C "$OUT/build/kdenlive" -j"$JOBS" && ninja -C "$OUT/build/kdenlive" install; } >"$log" 2>&1 || failed kdenlive "$log"
+    echo "ok $(QT_QPA_PLATFORM=offscreen "$P/bin/kdenlive" --version), built from $SRC" ;;
   test)
-    use_prefix; use_settings test-settings; export QT_QPA_PLATFORM=offscreen
+    use_prefix; use_settings test-settings; export QT_QPA_PLATFORM=offscreen; mkdir -p "$OUT/logs"; log=$OUT/logs/tests-build.log
+    { configure ON && ninja -C "$OUT/build/kdenlive" -j"$JOBS"; } >"$log" 2>&1 || failed tests "$log"
     ctest --test-dir "$OUT/build/kdenlive" --output-on-failure --timeout 300 >"$OUT/logs/tests.log" 2>&1 || true
     sed -n '/tests passed/,$p' "$OUT/logs/tests.log"; echo "log: $OUT/logs/tests.log" ;;
   run)

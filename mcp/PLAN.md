@@ -4,7 +4,7 @@
 
 **First real job:** find the pauses in a voice recording, cut them, close the gaps, and confirm the result.
 
-Status: the unchanged fork builds and runs (step 1). The agent control is not built yet.
+Status: steps 1 to 3 are built. An agent can list the window's parts, but can't act on them yet.
 
 ## Room to adjust
 
@@ -61,11 +61,11 @@ Each step ends with a check. The next one starts after the owner agrees.
 2. **Write the contract:** [`ACTIONS.md`](ACTIONS.md).
    Check: the owner approves it.
 3. **One thin line through all layers:** `snapshot`, with the project line and the buttons only.
-   Check: Claude Code starts `kdenlive_mcp`, names the open project and lists the toolbar.
+   Check: Claude Code starts `kdenlive_mcp`, names the open project and lists the toolbar. *Passed on 2026-12-12, with Kdenlive hidden.*
 4. **Look and act on the window:** the timeline in `snapshot`, `take_screenshot`, `click`, `type`, `handle_dialog`.
    Check: the agent reports a refused action and an open dialog correctly, and selects a clip by its number.
 5. **Edit:** `cut_range` and `undo`.
-   Check: automated tests in `tests/`, including a locked track, and the owner watches a cut and an undo happen in the window.
+   Check: the owner watches a cut and an undo happen in the window, and a cut on a locked track is refused with a clear message.
 6. **Listen:** `find_pauses`.
    Check: compare with the 51 sections the owner cut by hand from the October 2026 recordings.
 7. **The whole job:** the agent removes the pauses from a copy of the October project.
@@ -75,7 +75,7 @@ Each step ends with a check. The next one starts after the owner agrees.
 9. **Release:** setup guide, a package other people can install, and a second look at every document.
    Check: it works for a fresh user account by following the guide only.
 
-**Changed on 2026-12-12:** "Make the fork stand on its own" moved from step 2 to step 8, because no step before the release depends on it. Until then the tests run on the owner's PC, not on GitHub. Step 1 uses a direct build instead of a Flatpak, because the owner wants to know that the code builds before choosing a package.
+**Changed on 2026-12-12:** "Make the fork stand on its own" moved from step 2 to step 8, because no step before the release depends on it. GitHub Actions already builds each push to `agent-control`, in a clean container on the owner's PC (`cicd/`). It runs no tests: the owner wants no unit tests, and first decides how to confirm that a launched Kdenlive works. Step 1 uses a direct build instead of a Flatpak, because the owner wants to know that the code builds before choosing a package.
 
 ## Files that only serve KDE
 
