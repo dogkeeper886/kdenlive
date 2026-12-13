@@ -38,9 +38,10 @@ def listed(part):
     return found
 
 
-def ref(part):
-    """The number of this part."""
-    return re.search(r"\[ref=(e\d+)\]", listed(part)[0][-1]).group(1)
+def click(part):
+    """Click this part by its number in a new snapshot, and return the answer."""
+    expect(f"snapshot lists {part}", lambda: listed(part) or call("snapshot"), lambda got: isinstance(got, list))
+    return call("click", ref=re.search(r"\[ref=(e\d+)\]", listed(part)[0][-1]).group(1))
 
 
 def named(parts):
@@ -60,13 +61,31 @@ expect('each "Rewind" says which monitor it belongs to', lambda: [[named(path[:-
 for tab in [n.name for n in parts("page tab") if n.showing]:
     press("page tab", tab)
     expect(f'with "{tab}" open, every button and field has a name', nameless, lambda got: got == [])
+    expect("snapshot gives each of them a name", lambda: re.findall(rf"- (?:button|buttonmenu|checkbox|radiobutton|combobox|spinbox|slider|editabletext)(?: \"\W*\")? \[.*", call("snapshot")), lambda got: got == [])
 
 before = whole_window()
-answer = call("click", ref=ref('button "Undo"'))
+answer = click('button "Undo"')
 expect('click on the disabled "Undo" is refused with a clear error', lambda: answer, lambda got: got == 'status: failed\nerror: button "Undo" is disabled.')
 expect("the refused click changed nothing", whole_window, lambda got: got == before)
-call("click", ref=ref('pagetab "Project Bin"'))
+click('pagetab "Project Bin"')
 expect('click on the tab "Project Bin" opens it', in_bin, lambda got: len(got) == 4)
-answer = call("click", ref=ref('button "Create Folder"'))
+answer = click('button "Create Folder"')
 expect('click on "Create Folder" makes a folder in the Project Bin', in_bin, lambda got: "Folder" in got)
 expect("the answer says what changed", lambda: answer, lambda got: got.startswith("status: completed\n") and '+ treeitem "Folder"' in got)
+
+main = windows()[0]
+answer = call("handle_dialog", button="OK")
+expect("handle_dialog without a dialog is refused", lambda: answer, lambda got: got == "status: failed\nerror: No dialog is open.")
+for menu in "Media", "Add Media":
+    click(f'menuitem "{menu}"')
+answer = click('menuitem "Add Color Clip…"')
+expect("the dialog is open", windows, lambda got: "Color Clip Dialog" in got)
+expect("the answer tells about the dialog and its buttons", lambda: answer.split("dialog:")[1].split("messages:")[0],
+       lambda got: '"Color Clip Dialog"' in got and 'button "OK"' in got and 'button "Cancel"' in got)
+answer = click('button "Create Folder"')
+expect("a click behind the dialog is refused", lambda: answer, lambda got: got.startswith('status: failed\nerror: The dialog "Color Clip Dialog" is open.'))
+answer = call("handle_dialog", button="Maybe")
+expect("a button the dialog lacks is refused", lambda: answer, lambda got: got.startswith('status: failed\nerror: The dialog "Color Clip Dialog" has no button "Maybe".'))
+call("handle_dialog", button="OK")
+expect('handle_dialog "OK" closes the dialog', windows, lambda got: got == [main])
+expect("the new clip is in the Project Bin", clips_in_bin, lambda got: len(got) == 4)

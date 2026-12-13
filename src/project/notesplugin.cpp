@@ -43,9 +43,11 @@ NotesPlugin::NotesPlugin(KDDockWidgets::QtWidgets::DockWidget *tabbedDock, QObje
     m_button_next = new QToolButton(container);
     m_button_next->setIcon(QIcon::fromTheme("go-down"));
     m_button_next->setAutoRaise(true);
+    m_button_next->setToolTip(i18n("Find next"));
     m_button_prev = new QToolButton(container);
     m_button_prev->setIcon(QIcon::fromTheme("go-up"));
     m_button_prev->setAutoRaise(true);
+    m_button_prev->setToolTip(i18n("Find previous"));
     l->addWidget(m_searchLine);
     l->addWidget(m_button_prev);
     l->addWidget(m_button_next);

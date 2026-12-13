@@ -16,6 +16,7 @@
 #include <QJsonDocument>
 #include <QLocalSocket>
 #include <QPointer>
+#include <QPushButton>
 #include <QQuickItem>
 #include <QTimer>
 #include <QWindow>
@@ -53,19 +54,15 @@ QJsonObject noSuchPart(const QString &ref)
     return failed(QStringLiteral("No visible part has the number %1. Take a new snapshot.").arg(ref));
 }
 
-/** @brief The widget that holds the part. Items of a list or a QML scene are no widgets themselves. */
-QWidget *widgetOf(QAccessibleInterface *part)
+QString nameOfDialog(QWidget *dialog)
 {
-    while (part && !(part->object() && part->object()->isWidgetType())) {
-        part = part->parent();
-    }
-    return part ? static_cast<QWidget *>(part->object()) : nullptr;
+    return QStringLiteral("\"%1\"").arg(QAccessible::queryAccessibleInterface(dialog)->text(QAccessible::Name));
 }
 
 /** @brief True when a mouse at @p position hits the part: nothing covers it, and it is not scrolled out of view. */
 bool mouseCanHit(QAccessibleInterface *part, const QPoint &position)
 {
-    const QWidget *widget = widgetOf(part);
+    const QWidget *widget = WindowSnapshot::widget(part);
     const QWidget *hit = widget->window()->childAt(widget->window()->mapFromGlobal(position));
     const bool isItem = part->object() != widget;
     if (!widget->rect().contains(widget->mapFromGlobal(position)) ||
@@ -199,6 +196,8 @@ void AgentServer::answer(const QByteArray &line, const Reply &reply)
         snapshot(params, sendResult);
     } else if (method == QLatin1String("click")) {
         click(params, sendResult);
+    } else if (method == QLatin1String("handle_dialog")) {
+        handleDialog(params, sendResult);
     } else {
         send(rpcError(-32601, QStringLiteral("Unknown method: %1").arg(method)));
     }
@@ -223,16 +222,69 @@ void AgentServer::click(const QJsonObject &params, const Reply &reply)
 {
     const QString ref = params.value(QLatin1String("ref")).toString();
     QAccessibleInterface *part = m_snapshot.part(ref);
-    QWidget *widget = widgetOf(part);
+    QWidget *widget = WindowSnapshot::widget(part);
     if (!widget) {
         reply(noSuchPart(ref));
         return;
     }
+    QWidget *open = QApplication::activeModalWidget();
+    if (open && open != widget->window() && !open->isAncestorOf(widget->window())) {
+        QJsonObject blocked = failed(QStringLiteral("The dialog %1 is open. Answer it first, with handle_dialog.").arg(nameOfDialog(open)));
+        blocked.insert(QStringLiteral("dialog"), QJsonArray::fromStringList(dialog()));
+        reply(blocked);
+        return;
+    }
+    press(part, reply);
+}
+
+void AgentServer::handleDialog(const QJsonObject &params, const Reply &reply)
+{
+    const QString wanted = params.value(QLatin1String("button")).toString();
+    QWidget *open = QApplication::activeModalWidget();
+    if (!open) {
+        reply(failed(QStringLiteral("No dialog is open.")));
+        return;
+    }
+    QStringList names;
+    const auto buttons = open->findChildren<QPushButton *>();
+    for (QPushButton *button : buttons) {
+        QAccessibleInterface *part = QAccessible::queryAccessibleInterface(button);
+        const QString name = part->text(QAccessible::Name);
+        if (button->isVisible() && (name == wanted || part == m_snapshot.part(wanted))) {
+            press(part, reply);
+            return;
+        }
+        if (button->isVisible()) {
+            names << QStringLiteral("\"%1\"").arg(name);
+        }
+    }
+    reply(failed(QStringLiteral("The dialog %1 has no button \"%2\". It has %3.").arg(nameOfDialog(open), wanted, names.join(QLatin1String(", ")))));
+}
+
+QStringList AgentServer::dialog()
+{
+    QStringList lines;
+    if (QWidget *open = QApplication::activeModalWidget()) {
+        lines = m_snapshot.lines(QAccessible::queryAccessibleInterface(open));
+        const QString title = lines.value(0);
+        lines.removeIf([&](const QString &line) {
+            return line != title && !line.contains(QLatin1String("- button \"")) && !line.contains(QLatin1String("- statictext \""));
+        });
+    }
+    for (QString &line : lines) {
+        line = line.trimmed().mid(2);
+    }
+    return lines;
+}
+
+void AgentServer::press(QAccessibleInterface *part, const Reply &reply)
+{
     if (part->state().disabled) {
         reply(failed(QStringLiteral("%1 is disabled.").arg(WindowSnapshot::title(part))));
         return;
     }
-    const QPoint position = part->rect().center();
+    const QWidget *widget = WindowSnapshot::widget(part);
+    const QPoint position = WindowSnapshot::rect(part).center();
     const QString action = pressActionOf(part);
     if (mouseCanHit(part, position)) {
         act([target = QPointer<QWindow>(widget->window()->windowHandle()), position]() { clickAt(target, position); }, reply);
@@ -271,6 +323,7 @@ void AgentServer::replyWhenStill(const QStringList &before, const QStringList &l
         }
         const QStringList changed = missingIn(now, before, QStringLiteral("- ")) + missingIn(before, now, QStringLiteral("+ "));
         reply({{QStringLiteral("status"), QStringLiteral("completed")},
+               {QStringLiteral("dialog"), QJsonArray::fromStringList(dialog())},
                {QStringLiteral("messages"), QJsonArray::fromStringList(m_messages)},
                {QStringLiteral("changed"), QJsonArray::fromStringList(changed)}});
     });

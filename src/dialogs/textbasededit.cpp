@@ -671,6 +671,7 @@ TextBasedEdit::TextBasedEdit(QWidget *parent)
     menu->addAction(configAction);
     button_config->setMenu(menu);
     button_config->setIcon(QIcon::fromTheme(QStringLiteral("application-menu")));
+    button_config->setToolTip(i18n("Options"));
     connect(m_translateAction, &QAction::triggered, [](bool enabled) { KdenliveSettings::setWhisperTranslate(enabled); });
     connect(configAction, &QAction::triggered, []() { pCore->window()->slotShowPreferencePage(Kdenlive::PageSpeech); });
     connect(menu, &QMenu::aboutToShow, this, [this]() {
@@ -732,6 +733,7 @@ TextBasedEdit::TextBasedEdit(QWidget *parent)
     enableEditActions(false, false);
     connect(button_start, &QPushButton::clicked, this, &TextBasedEdit::startRecognition);
     frame_progress->setVisible(false);
+    button_abort->setToolTip(i18n("Abort"));
     connect(button_abort, &QToolButton::clicked, this, [this]() {
         if (m_speechJob && m_speechJob->state() == QProcess::Running) {
             m_speechJob->kill();

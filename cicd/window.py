@@ -67,7 +67,7 @@ def status_bar():
 def nameless():
     """The visible buttons and fields that have neither a name nor a tooltip, each with the named parts around it."""
     kinds = ("push button", "toggle button", "check box", "radio button", "combo box", "spin button", "slider", "text")
-    found = parts(name="")
+    found = parts(name="") + parts(name="...")
     return [(n.roleName, around(n)) for n in found if n.roleName in kinds and n.showing and not n.description]
 
 

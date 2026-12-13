@@ -25,6 +25,10 @@ public:
     QAccessibleInterface *part(const QString &ref) const;
     /** @brief The role and the name of a part, such as: button "Save" */
     static QString title(QAccessibleInterface *part);
+    /** @brief The widget that shows the part. Items of a menu, a list or a QML scene are no widgets themselves. */
+    static QWidget *widget(QAccessibleInterface *part);
+    /** @brief Where the part is on the screen. */
+    static QRect rect(QAccessibleInterface *part);
 
 private:
     struct Number

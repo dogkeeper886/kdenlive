@@ -1770,6 +1770,7 @@ TimeRemap::TimeRemap(QWidget *parent)
     speedAfter->setSuffix(QLatin1Char('%'));
     connect(speedBefore, &PrecisionSpinBox::valueChanged, this, [&](double speed) { m_view->updateBeforeSpeed(speed); });
     connect(speedAfter, &PrecisionSpinBox::valueChanged, this, [&](double speed) { m_view->updateAfterSpeed(speed); });
+    button_del->setToolTip(i18n("Remove time remapping"));
     connect(button_del, &QToolButton::clicked, this, [this]() {
         if (m_cid > -1) {
             std::shared_ptr<TimelineItemModel> model = pCore->currentDoc()->getTimeline(m_uuid);

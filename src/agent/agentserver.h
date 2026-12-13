@@ -31,6 +31,10 @@ private:
     void answer(const QByteArray &line, const Reply &reply);
     void snapshot(const QJsonObject &params, const Reply &reply);
     void click(const QJsonObject &params, const Reply &reply);
+    void handleDialog(const QJsonObject &params, const Reply &reply);
+    void press(QAccessibleInterface *part, const Reply &reply);
+    /** @brief The open dialog: its name, its text and its buttons, one per line. Empty when none is open. */
+    QStringList dialog();
     /** @brief Runs @p action, waits until the window is still, and replies with what changed. */
     void act(const std::function<void()> &action, const Reply &reply);
     void replyWhenStill(const QStringList &before, const QStringList &last, int tries, const Reply &reply);

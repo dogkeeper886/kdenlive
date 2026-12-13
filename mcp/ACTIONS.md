@@ -2,7 +2,7 @@
 
 The contract between an AI agent and Kdenlive: each tool, its answer and its errors. It follows Playwright MCP: the agent lists the parts of the window, acts on one by its number, and reads what changed.
 
-Status: `snapshot` (without the timeline) and `click` are built, and `cicd/check-mcp.py` checks them on every push. The answer has no `dialog` and no `revision` yet. The other tools are not built yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
+Status: `snapshot` (without the timeline), `click` and `handle_dialog` are built, and `cicd/check-mcp.py` checks them on every push. The answer has no `revision` yet. The other tools are not built yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
 
 ## How Kdenlive answers
 
@@ -53,7 +53,7 @@ project: october.kdenlive, unsaved changes, 60 fps, playhead 21325, revision 7
 |---|---|---|
 | `status` | `completed` or `failed` | schema.org `actionStatus` |
 | `error` | Why it failed, in one sentence | schema.org `error`, MCP `isError` |
-| `dialog` | The open dialog: its text and its buttons with numbers | Playwright "Modal state" |
+| `dialog` | The open dialog: its text and its buttons with numbers. Left out when none is open | Playwright "Modal state" |
 | `messages` | Messages Kdenlive showed **since this call started** | Playwright "Events" |
 | `changed` | The lines removed and added in the list | Playwright snapshot changes |
 | `revision` | The revision after the call | |

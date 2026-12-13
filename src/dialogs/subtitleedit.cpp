@@ -297,6 +297,10 @@ SubtitleEdit::SubtitleEdit(QWidget *parent)
     buttonMoreOption->setToolTip(i18n("Show more options"));
     buttonMoreOption->setWhatsThis(xi18nc("@info:whatsthis", "Toggles a list to adjust more subtitle settings."));
     buttonDelete->setToolTip(i18n("Delete subtitle"));
+    buttonIn->setToolTip(i18n("Resize Item Start"));
+    buttonOut->setToolTip(i18n("Resize Item End"));
+    buttonLock->setToolTip(i18n("Lock duration"));
+    subMenu->setToolTip(i18n("Options"));
     subLayer->setAccessibleName(i18n("Layer"));
     subText->setAccessibleName(i18n("Subtitle text"));
     simpleSubText->setAccessibleName(i18n("Subtitle text"));

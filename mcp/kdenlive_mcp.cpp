@@ -80,6 +80,8 @@ const QJsonArray tools{
          {{QStringLiteral("target"), QStringLiteral("Number of one part, such as e34, to list only that part and what it holds")}}, {}, true),
     tool("click", "Click a part of the window with the mouse: press a button, open a menu or a tab, select an item. The answer says what changed.",
          {{QStringLiteral("ref"), QStringLiteral("Number of the part, such as e34, from the last snapshot or answer")}}, {QStringLiteral("ref")}, false),
+    tool("handle_dialog", "Press a button of the open dialog. Until the dialog is closed, the window behind it takes no clicks.",
+         {{QStringLiteral("button"), QStringLiteral("Text of the button, such as OK, or its number")}}, {QStringLiteral("button")}, false),
 };
 
 /** @brief Writes Kdenlive's answer as text, one section after the other. See mcp/ACTIONS.md. */
@@ -90,10 +92,13 @@ QString text(const QJsonObject &answer)
     }
     QString text = QStringLiteral("status: ") + answer.value(QLatin1String("status")).toString();
     if (answer.contains(QLatin1String("error"))) {
-        return text + QStringLiteral("\nerror: ") + answer.value(QLatin1String("error")).toString();
+        text += QStringLiteral("\nerror: ") + answer.value(QLatin1String("error")).toString();
     }
-    for (const QString &section : {QStringLiteral("messages"), QStringLiteral("changed")}) {
+    for (const QString &section : {QStringLiteral("dialog"), QStringLiteral("messages"), QStringLiteral("changed")}) {
         const QJsonArray lines = answer.value(section).toArray();
+        if (!answer.contains(section) || (lines.isEmpty() && section == QLatin1String("dialog"))) {
+            continue;
+        }
         text += QStringLiteral("\n%1:%2").arg(section, lines.isEmpty() ? QStringLiteral(" nothing") : QString());
         for (const QJsonValue &line : lines) {
             text += QStringLiteral("\n  ") + line.toString();

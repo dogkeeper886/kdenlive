@@ -5,7 +5,10 @@
 
 #include "windowsnapshot.h"
 
+#include <QAction>
 #include <QApplication>
+#include <QMenu>
+#include <QMenuBar>
 #include <QMetaEnum>
 #include <QTextDocumentFragment>
 #include <QWidget>
@@ -18,7 +21,16 @@ QString plain(const QString &text)
 
 QString nameOf(QAccessibleInterface *part)
 {
-    return plain(part->text(QAccessible::Name));
+    const QString name = plain(part->text(QAccessible::Name));
+    return name == QLatin1String("...") ? QString() : name; // The text Qt Designer gives a new tool button
+}
+
+/** @brief Like QAccessible's state, but right for menus. Qt keeps one item per action and ties it to the first menu
+    that held it, so an action that is in two menus looks hidden in the second. */
+bool isVisible(QAccessibleInterface *part)
+{
+    const auto *action = qobject_cast<QAction *>(part->object());
+    return action ? action->isVisible() && WindowSnapshot::widget(part) : !part->state().invisible;
 }
 
 /** @brief A name for a part that has none: its tooltip, or else its internal name. */
@@ -80,6 +92,37 @@ QStringList WindowSnapshot::lines(QAccessibleInterface *root)
     return lines;
 }
 
+QWidget *WindowSnapshot::widget(QAccessibleInterface *part)
+{
+    if (const auto *action = part ? qobject_cast<QAction *>(part->object()) : nullptr) {
+        const QObjectList holders = action->associatedObjects();
+        for (QObject *holder : holders) {
+            auto *menu = qobject_cast<QWidget *>(holder);
+            if (menu && menu->isVisible() && (qobject_cast<QMenu *>(menu) || qobject_cast<QMenuBar *>(menu))) {
+                return menu;
+            }
+        }
+        return nullptr;
+    }
+    while (part && !(part->object() && part->object()->isWidgetType())) {
+        part = part->parent();
+    }
+    return part ? static_cast<QWidget *>(part->object()) : nullptr;
+}
+
+QRect WindowSnapshot::rect(QAccessibleInterface *part)
+{
+    auto *action = qobject_cast<QAction *>(part->object());
+    QWidget *holder = action ? widget(part) : nullptr;
+    if (auto *menu = qobject_cast<QMenu *>(holder)) {
+        return menu->actionGeometry(action).translated(menu->mapToGlobal(QPoint()));
+    }
+    if (auto *bar = qobject_cast<QMenuBar *>(holder)) {
+        return bar->actionGeometry(action).translated(bar->mapToGlobal(QPoint()));
+    }
+    return part->rect();
+}
+
 QString WindowSnapshot::title(QAccessibleInterface *part)
 {
     QString name = nameOf(part);
@@ -91,7 +134,7 @@ QString WindowSnapshot::title(QAccessibleInterface *part)
 
 void WindowSnapshot::addLines(QAccessibleInterface *part, int depth, QStringList &lines)
 {
-    if (!part || !part->isValid() || part->state().invisible || m_listed.contains(QAccessible::uniqueId(part))) {
+    if (!part || !part->isValid() || !isVisible(part) || m_listed.contains(QAccessible::uniqueId(part))) {
         return;
     }
     m_listed.insert(QAccessible::uniqueId(part));
@@ -136,7 +179,7 @@ QAccessibleInterface *WindowSnapshot::part(const QString &ref) const
     for (auto it = m_numbers.constBegin(); it != m_numbers.constEnd(); ++it) {
         if (ref == QStringLiteral("e%1").arg(it->value)) {
             QAccessibleInterface *part = QAccessible::accessibleInterface(it.key());
-            const bool same = part && part->isValid() && !part->state().invisible && part->role() == it->role && nameOf(part) == it->name;
+            const bool same = part && part->isValid() && isVisible(part) && part->role() == it->role && nameOf(part) == it->name;
             return same ? part : nullptr;
         }
     }
