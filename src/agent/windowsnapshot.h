@@ -23,6 +23,8 @@ public:
     QStringList lines(QAccessibleInterface *root);
     /** @brief The visible part with the number @p ref, such as "e34", or nullptr when no part has it any more. */
     QAccessibleInterface *part(const QString &ref) const;
+    /** @brief The number of a part, such as "e34". */
+    QString ref(QAccessibleInterface *part);
     /** @brief The role and the name of a part, such as: button "Save" */
     static QString title(QAccessibleInterface *part);
     /** @brief The widget that shows the part. Items of a menu, a list or a QML scene are no widgets themselves. */
@@ -40,7 +42,6 @@ private:
     void addLines(QAccessibleInterface *part, int depth, QStringList &lines);
     /** @brief The parts in the list so far. An open menu is a window and also a part of its menu item. */
     QSet<QAccessible::Id> m_listed;
-    int number(QAccessibleInterface *part);
     QHash<QAccessible::Id, Number> m_numbers;
     int m_last{0};
 };

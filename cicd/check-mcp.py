@@ -10,7 +10,7 @@ import json
 import re
 import subprocess
 
-from window import around, clips_in_bin, enabled, expect, in_bin, nameless, parts, press, start, whole_window, windows
+from window import around, clips_in_bin, enabled, expect, field, in_bin, nameless, parts, press, start, whole_window, windows
 
 mcp = subprocess.Popen(["/kdenlive/prefix/bin/kdenlive_mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
@@ -38,10 +38,14 @@ def listed(part):
     return found
 
 
-def click(part):
-    """Click this part by its number in a new snapshot, and return the answer."""
+def use(tool, part, **arguments):
+    """Call a tool on this part by its number in a new snapshot, and return the answer."""
     expect(f"snapshot lists {part}", lambda: listed(part) or call("snapshot"), lambda got: isinstance(got, list))
-    return call("click", ref=re.search(r"\[ref=(e\d+)\]", listed(part)[0][-1]).group(1))
+    return call(tool, ref=re.search(r"\[ref=(e\d+)\]", listed(part)[0][-1]).group(1), **arguments)
+
+
+def click(part):
+    return use("click", part)
 
 
 def named(parts):
@@ -89,3 +93,16 @@ expect("a button the dialog lacks is refused", lambda: answer, lambda got: got.s
 call("handle_dialog", button="OK")
 expect('handle_dialog "OK" closes the dialog', windows, lambda got: got == [main])
 expect("the new clip is in the Project Bin", clips_in_bin, lambda got: len(got) == 4)
+
+before = in_bin()
+use("type", 'editabletext "Bin Search"', text="Folder")
+expect('type writes in "Bin Search"', lambda: field("text", "Bin Search"), lambda got: got == "Folder")
+expect("the Project Bin shows what matches", in_bin, lambda got: "Folder" in got and len(got) < len(before))
+use("type", 'editabletext "Bin Search"', text="")
+expect("type replaces the old text", lambda: (field("text", "Bin Search"), in_bin()), lambda got: got == ("", before))
+answer = use("type", 'button "Create Folder"', text="x")
+expect("type in a button is refused", lambda: answer, lambda got: got == 'status: failed\nerror: button "Create Folder" takes no text.')
+click('pagetab "Project Monitor"')
+use("type", 'spinbox "Position"', text="00:00:02:00", submit=True)
+expect("type with Enter moves the playhead", lambda: (field("spin button", "Position"), call("snapshot").split("\n")[0]),
+       lambda got: got[0] == "00:00:02:00" and got[1].endswith("playhead 50"))

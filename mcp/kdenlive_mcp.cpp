@@ -65,7 +65,8 @@ QJsonObject tool(const char *name, const char *description, const QMap<QString, 
 {
     QJsonObject properties;
     for (auto it = inputs.begin(); it != inputs.end(); ++it) {
-        properties.insert(it.key(), QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}, {QStringLiteral("description"), it.value()}});
+        const QString type = it.key() == QLatin1String("submit") ? QStringLiteral("boolean") : QStringLiteral("string");
+        properties.insert(it.key(), QJsonObject{{QStringLiteral("type"), type}, {QStringLiteral("description"), it.value()}});
     }
     return {{QStringLiteral("name"), QLatin1String(name)},
             {QStringLiteral("description"), QLatin1String(description)},
@@ -80,6 +81,11 @@ const QJsonArray tools{
          {{QStringLiteral("target"), QStringLiteral("Number of one part, such as e34, to list only that part and what it holds")}}, {}, true),
     tool("click", "Click a part of the window with the mouse: press a button, open a menu or a tab, select an item. The answer says what changed.",
          {{QStringLiteral("ref"), QStringLiteral("Number of the part, such as e34, from the last snapshot or answer")}}, {QStringLiteral("ref")}, false),
+    tool("type", "Replace the text of a field. A field such as a time may need Enter before Kdenlive uses the new text.",
+         {{QStringLiteral("ref"), QStringLiteral("Number of the field, such as e34, from the last snapshot or answer")},
+          {QStringLiteral("text"), QStringLiteral("The new text")},
+          {QStringLiteral("submit"), QStringLiteral("Press Enter after it")}},
+         {QStringLiteral("ref"), QStringLiteral("text")}, false),
     tool("handle_dialog", "Press a button of the open dialog. Until the dialog is closed, the window behind it takes no clicks.",
          {{QStringLiteral("button"), QStringLiteral("Text of the button, such as OK, or its number")}}, {QStringLiteral("button")}, false),
 };

@@ -31,7 +31,10 @@ private:
     void answer(const QByteArray &line, const Reply &reply);
     void snapshot(const QJsonObject &params, const Reply &reply);
     void click(const QJsonObject &params, const Reply &reply);
+    void type(const QJsonObject &params, const Reply &reply);
     void handleDialog(const QJsonObject &params, const Reply &reply);
+    /** @brief The part with the number "ref". Replies with the reason and returns nullptr when a user couldn't use it now. */
+    QAccessibleInterface *usablePart(const QJsonObject &params, const Reply &reply);
     void press(QAccessibleInterface *part, const Reply &reply);
     /** @brief The open dialog: its name, its text and its buttons, one per line. Empty when none is open. */
     QStringList dialog();

@@ -12,8 +12,12 @@
 #include "mainwindow.h"
 
 #include <QApplication>
+#include <QComboBox>
+#include <QInputMethodEvent>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QKeyEvent>
+#include <QLineEdit>
 #include <QLocalSocket>
 #include <QPointer>
 #include <QPushButton>
@@ -47,11 +51,6 @@ QJsonObject rpcError(int code, const QString &message)
 QJsonObject failed(const QString &error)
 {
     return {{QStringLiteral("status"), QStringLiteral("failed")}, {QStringLiteral("error"), error}};
-}
-
-QJsonObject noSuchPart(const QString &ref)
-{
-    return failed(QStringLiteral("No visible part has the number %1. Take a new snapshot.").arg(ref));
 }
 
 QString nameOfDialog(QWidget *dialog)
@@ -196,6 +195,8 @@ void AgentServer::answer(const QByteArray &line, const Reply &reply)
         snapshot(params, sendResult);
     } else if (method == QLatin1String("click")) {
         click(params, sendResult);
+    } else if (method == QLatin1String("type")) {
+        type(params, sendResult);
     } else if (method == QLatin1String("handle_dialog")) {
         handleDialog(params, sendResult);
     } else {
@@ -212,29 +213,80 @@ void AgentServer::snapshot(const QJsonObject &params, const Reply &reply)
     } else if (QAccessibleInterface *part = m_snapshot.part(target)) {
         lines = m_snapshot.lines(part);
     } else {
-        reply(noSuchPart(target));
+        reply(failed(QStringLiteral("No visible part has the number %1. Take a new snapshot.").arg(target)));
         return;
     }
     reply({{QStringLiteral("status"), QStringLiteral("completed")}, {QStringLiteral("snapshot"), lines.join(QLatin1Char('\n'))}});
 }
 
-void AgentServer::click(const QJsonObject &params, const Reply &reply)
+QAccessibleInterface *AgentServer::usablePart(const QJsonObject &params, const Reply &reply)
 {
     const QString ref = params.value(QLatin1String("ref")).toString();
     QAccessibleInterface *part = m_snapshot.part(ref);
-    QWidget *widget = WindowSnapshot::widget(part);
-    if (!widget) {
-        reply(noSuchPart(ref));
-        return;
-    }
+    const QWidget *widget = WindowSnapshot::widget(part);
     QWidget *open = QApplication::activeModalWidget();
-    if (open && open != widget->window() && !open->isAncestorOf(widget->window())) {
+    if (!widget) {
+        reply(failed(QStringLiteral("No visible part has the number %1. Take a new snapshot.").arg(ref)));
+    } else if (open && open != widget->window() && !open->isAncestorOf(widget->window())) {
         QJsonObject blocked = failed(QStringLiteral("The dialog %1 is open. Answer it first, with handle_dialog.").arg(nameOfDialog(open)));
         blocked.insert(QStringLiteral("dialog"), QJsonArray::fromStringList(dialog()));
         reply(blocked);
+    } else if (part->state().disabled) {
+        reply(failed(QStringLiteral("%1 is disabled.").arg(WindowSnapshot::title(part))));
+    } else {
+        return part;
+    }
+    return nullptr;
+}
+
+void AgentServer::click(const QJsonObject &params, const Reply &reply)
+{
+    if (QAccessibleInterface *part = usablePart(params, reply)) {
+        press(part, reply);
+    }
+}
+
+void AgentServer::type(const QJsonObject &params, const Reply &reply)
+{
+    QAccessibleInterface *part = usablePart(params, reply);
+    if (!part) {
         return;
     }
-    press(part, reply);
+    if (!part->editableTextInterface() || part->state().readOnly) {
+        reply(failed(QStringLiteral("%1 takes no text.").arg(WindowSnapshot::title(part))));
+        return;
+    }
+    const auto *list = qobject_cast<QComboBox *>(part->object());
+    const QPointer<QObject> field = list ? list->lineEdit() : part->object();
+    const QString text = params.value(QLatin1String("text")).toString();
+    const bool submit = params.value(QLatin1String("submit")).toBool();
+    act([field, text, submit]() {
+        if (auto *widget = qobject_cast<QWidget *>(field)) {
+            widget->setFocus(Qt::MouseFocusReason);
+        } else if (auto *item = qobject_cast<QQuickItem *>(field)) {
+            item->forceActiveFocus(Qt::MouseFocusReason);
+        }
+        const auto press = [&field](Qt::Key key, const QString &keyText) {
+            for (const auto type : {QEvent::KeyPress, QEvent::KeyRelease}) {
+                if (field) { // Enter can close the dialog that holds the field
+                    QKeyEvent event(type, key, Qt::NoModifier, keyText);
+                    QCoreApplication::sendEvent(field, &event);
+                }
+            }
+        };
+        QMetaObject::invokeMethod(field, "selectAll");
+        if (text.isEmpty()) {
+            press(Qt::Key_Delete, QString());
+        } else {
+            // The text arrives in one piece, as from an input method, so it can be in any language
+            QInputMethodEvent typed;
+            typed.setCommitString(text);
+            QCoreApplication::sendEvent(field, &typed);
+        }
+        if (submit) {
+            press(Qt::Key_Return, QStringLiteral("\r"));
+        }
+    }, reply);
 }
 
 void AgentServer::handleDialog(const QJsonObject &params, const Reply &reply)
@@ -251,7 +303,7 @@ void AgentServer::handleDialog(const QJsonObject &params, const Reply &reply)
         QAccessibleInterface *part = QAccessible::queryAccessibleInterface(button);
         const QString name = part->text(QAccessible::Name);
         if (button->isVisible() && (name == wanted || part == m_snapshot.part(wanted))) {
-            press(part, reply);
+            click({{QStringLiteral("ref"), m_snapshot.ref(part)}}, reply);
             return;
         }
         if (button->isVisible()) {
@@ -279,10 +331,6 @@ QStringList AgentServer::dialog()
 
 void AgentServer::press(QAccessibleInterface *part, const Reply &reply)
 {
-    if (part->state().disabled) {
-        reply(failed(QStringLiteral("%1 is disabled.").arg(WindowSnapshot::title(part))));
-        return;
-    }
     const QWidget *widget = WindowSnapshot::widget(part);
     const QPoint position = WindowSnapshot::rect(part).center();
     const QString action = pressActionOf(part);

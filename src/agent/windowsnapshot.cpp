@@ -150,7 +150,7 @@ void WindowSnapshot::addLines(QAccessibleInterface *part, int depth, QStringList
         if (state.selected) {
             line += QStringLiteral(" [selected]");
         }
-        line += QStringLiteral(" [ref=e%1]").arg(number(part));
+        line += QStringLiteral(" [ref=%1]").arg(ref(part));
         const QString value = valueOf(part);
         if (!value.isEmpty() && value != nameOf(part)) {
             line += QStringLiteral(": ") + value;
@@ -163,7 +163,7 @@ void WindowSnapshot::addLines(QAccessibleInterface *part, int depth, QStringList
     }
 }
 
-int WindowSnapshot::number(QAccessibleInterface *part)
+QString WindowSnapshot::ref(QAccessibleInterface *part)
 {
     const QAccessible::Id id = QAccessible::uniqueId(part);
     const QString name = nameOf(part);
@@ -171,7 +171,7 @@ int WindowSnapshot::number(QAccessibleInterface *part)
     if (it == m_numbers.constEnd() || it->role != part->role() || it->name != name) {
         it = m_numbers.insert(id, {++m_last, part->role(), name});
     }
-    return it->value;
+    return QStringLiteral("e%1").arg(it->value);
 }
 
 QAccessibleInterface *WindowSnapshot::part(const QString &ref) const

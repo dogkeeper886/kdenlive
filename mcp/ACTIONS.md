@@ -2,7 +2,7 @@
 
 The contract between an AI agent and Kdenlive: each tool, its answer and its errors. It follows Playwright MCP: the agent lists the parts of the window, acts on one by its number, and reads what changed.
 
-Status: `snapshot` (without the timeline), `click` and `handle_dialog` are built, and `cicd/check-mcp.py` checks them on every push. The answer has no `revision` yet. The other tools are not built yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
+Status: `snapshot` (without the timeline), `click`, `type` and `handle_dialog` are built, and `cicd/check-mcp.py` checks them on every push. The answer has no `revision` yet. The other tools are not built yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
 
 ## How Kdenlive answers
 
@@ -78,7 +78,7 @@ Three rules the tests showed to be needed:
 | Tool | Input | Does | Fails when |
 |---|---|---|---|
 | `click` | `ref` | Clicks the middle of the part with the mouse: presses a button, opens a menu or a tab. On a clip, it selects the clip | The part is gone, hidden or disabled, or a dialog covers it |
-| `type` | `ref`, `text` | Replaces the text of a field | The part takes no text |
+| `type` | `ref`, `text`, `submit` (optional) | Replaces the text of a field, in any language. `submit` presses Enter after it, as in Playwright, because a field such as "Position" only acts on Enter | The part takes no text |
 | `handle_dialog` | `button` (its text or number) | Presses that button | No dialog is open, or it has no such button |
 
 **The mouse click is real.** It goes through Qt like the click of a user, with the function Qt's own test library uses, so it also closes an open menu that is in the way. A part that is scrolled out of view is pressed through its accessibility action, because the mouse would hit another part.

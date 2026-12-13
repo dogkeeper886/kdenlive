@@ -79,6 +79,11 @@ def around(part):
     return names
 
 
+def field(role, name):
+    """The text in this field."""
+    return next(n.text for n in parts(role, name) if n.showing)
+
+
 def enabled(*names):
     return {name: parts("push button", name)[0].sensitive for name in names}
 
