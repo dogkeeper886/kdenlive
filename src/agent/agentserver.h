@@ -34,6 +34,8 @@ private:
     void type(const QJsonObject &params, const Reply &reply);
     void handleDialog(const QJsonObject &params, const Reply &reply);
     void takeScreenshot(const QJsonObject &params, const Reply &reply);
+    /** @brief Tells kdenlive_mcp which parts of which recordings a track or a clip plays, so it can listen to them. */
+    void sound(const QJsonObject &params, const Reply &reply);
     void cutRange(const QJsonObject &params, const Reply &reply);
     void undo(const QJsonObject &params, const Reply &reply);
     /** @brief True when the project is still as the agent last saw it, and no dialog is open. If not, this replies with the reason. */

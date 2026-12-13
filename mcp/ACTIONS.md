@@ -2,7 +2,7 @@
 
 The contract between an AI agent and Kdenlive: each tool, its answer and its errors. It follows Playwright MCP: the agent lists the parts of the window, acts on one by its number, and reads what changed.
 
-Status: every tool but `find_pauses` is built, and `cicd/check-mcp.py` checks them on every push. `cicd/check-agent.sh` lets a fresh Claude Code session use them. That session does not cut yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
+Status: every tool is built, and `cicd/check-mcp.py` checks them on every push. `cicd/check-agent.sh` lets a fresh Claude Code session use them. That session does not cut yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
 
 ## How Kdenlive answers
 
@@ -110,9 +110,21 @@ What the code says about `cut_range`:
 
 | Tool | Input | Answers with | Kdenlive part |
 |---|---|---|---|
-| `find_pauses` | `ref` of a clip or track, `min_length`, `threshold` | Each silent range in timeline frames, with its loudness | None: `kdenlive_mcp` reads the recording with ffmpeg |
+| `find_pauses` | `ref` of an audio track or a clip on one, `min_length` (frames, default: one second), `threshold` (dB, default: -38) | Each pause in timeline frames, with its loudness, and how loud the sound is in general | None: `kdenlive_mcp` reads the recording with ffmpeg |
 
 `find_pauses` changes nothing. The agent decides which ranges to pass to `cut_range`, and starts from the last one, because each cut moves everything after it.
+
+**How it listens.** A frame is loud when the 0.1 seconds around it are louder than the threshold. A noise shorter than 0.15 seconds, such as a click, doesn't end a pause. It reads the recording itself, so effects and volume changes in Kdenlive don't count, and it refuses a clip that doesn't play at normal speed.
+
+**How well it listens.** On 2026-12-13 it heard the nine uncut October 2026 recordings, 25 minutes in a room with a loud fan, in two seconds. Compared with the 51 sections the owner had cut by hand:
+
+| | Sections | Why |
+|---|---|---|
+| Found | 50 of 51 | 45 are covered for 90% or more. The other five hold speech between the pauses |
+| Missed | 1 | 76% of it is as loud as speech, so it is not a pause. The owner cut words there |
+| Extra | 60 | 19 lie in parts the owner left out at the start or end of a recording. 41 lie in parts the owner kept, 25 of them shorter than 1.5 seconds. The longest two, of 21 and 15 seconds, show the screen without a voice |
+
+The result hardly moves with the settings: between -40 and -36 dB it finds 47 to 50. The owner doesn't cut a pause from edge to edge: about 0.6 seconds stay after the last word, and 0.35 seconds before the next one. The tool's description tells the agent so.
 
 ## Example: a refused cut
 
@@ -128,4 +140,3 @@ error:     Track A1 is locked. Unlock it, or leave it out of tracks.
 - The whole loop in a visible window. The probe ran hidden.
 - File choosers drawn by the desktop. They may not be part of Kdenlive's window, so the helper may not see them.
 - Names in dialogs, and in panels that are closed in the default layout, such as Markers and Media Browser.
-- How well pauses are found in real recordings.

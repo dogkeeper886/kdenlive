@@ -15,8 +15,12 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalSocket>
+#include <QProcess>
 
+#include <algorithm>
+#include <cmath>
 #include <iostream>
+#include <numeric>
 #include <string>
 
 namespace {
@@ -109,6 +113,13 @@ const QJsonArray tools{
           {"submit", "boolean", "Press Enter after it", optional}}),
     tool("handle_dialog", "Press a button of the open dialog. Until the dialog is closed, the window behind it takes no clicks.",
          {{"button", "string", "Text of the button, such as OK, or its number"}}),
+    tool("find_pauses",
+         "Listen to a track or a clip and list the pauses in it: where nobody speaks for a while. Short noises such as a click don't end a pause. It changes "
+         "nothing. To cut a pause and keep the speech natural, leave about 0.6 seconds of it after the last word and 0.35 seconds before the next one.",
+         {{"ref", "string", "Number of an audio track, or of a clip on one, such as e60"},
+          {"min_length", "integer", "Shortest pause to list, in frames. Without it, one second", optional},
+          {"threshold", "number", "Sound below this loudness counts as silence, in dB. Without it, -38. The answer tells how loud the sound is", optional}},
+         readOnly),
     tool("cut_range",
          "Remove a range from the timeline and close the gap, as one undo step. Everything after it moves to the left, so cut several ranges from the last "
          "to the first.",
@@ -129,7 +140,7 @@ QString text(const QJsonObject &answer)
     if (answer.contains(QLatin1String("error"))) {
         text += QStringLiteral("\nerror: ") + answer.value(QLatin1String("error")).toString();
     }
-    for (const QString &section : {QStringLiteral("dialog"), QStringLiteral("messages"), QStringLiteral("changed")}) {
+    for (const QString &section : {QStringLiteral("dialog"), QStringLiteral("messages"), QStringLiteral("changed"), QStringLiteral("pauses")}) {
         const QJsonArray lines = answer.value(section).toArray();
         if (!answer.contains(section) || (lines.isEmpty() && section == QLatin1String("dialog"))) {
             continue;
@@ -147,10 +158,10 @@ QString text(const QJsonObject &answer)
 
 QJsonObject failed(const QString &error)
 {
-    return toolResult(QStringLiteral("status: failed\nerror: ") + error, true);
+    return {{QStringLiteral("status"), QStringLiteral("failed")}, {QStringLiteral("error"), error}};
 }
 
-/** @brief Passes one call to Kdenlive and turns its answer into an MCP tool result. */
+/** @brief Passes one call to Kdenlive and returns its answer. */
 QJsonObject callKdenlive(const QString &method, const QJsonObject &params)
 {
     QLocalSocket socket;
@@ -173,7 +184,116 @@ QJsonObject callKdenlive(const QString &method, const QJsonObject &params)
     if (reply.contains(QLatin1String("error"))) {
         return failed(reply.value(QLatin1String("error")).toObject().value(QLatin1String("message")).toString());
     }
-    const QJsonObject answer = reply.value(QLatin1String("result")).toObject();
+    return reply.value(QLatin1String("result")).toObject();
+}
+
+/** @brief Adds the energy of the sound of one clip to the frames it plays in. Returns what went wrong, or nothing. */
+QString listen(const QJsonObject &clip, const QString &ffmpeg, double fps, int firstFrame, QList<double> &energy)
+{
+    const int rate = 16000;
+    const auto seconds = [&](const char *key) { return QString::number(clip.value(QLatin1String(key)).toInt() / fps, 'f', 6); };
+    QProcess reader;
+    reader.start(ffmpeg, {QStringLiteral("-nostdin"), QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-ss"), seconds("in"), QStringLiteral("-t"),
+                          seconds("length"), QStringLiteral("-i"), clip.value(QLatin1String("file")).toString(), QStringLiteral("-map"),
+                          QStringLiteral("0:%1").arg(clip.value(QLatin1String("stream")).toInt()), QStringLiteral("-ac"), QStringLiteral("1"),
+                          QStringLiteral("-ar"), QString::number(rate), QStringLiteral("-f"), QStringLiteral("s16le"), QStringLiteral("-")});
+    if (!reader.waitForFinished(-1) || reader.exitCode() != 0) {
+        return QStringLiteral("ffmpeg can't read the sound of %1. %2")
+            .arg(clip.value(QLatin1String("file")).toString(), QString::fromUtf8(reader.readAllStandardError()).trimmed());
+    }
+    const QByteArray sound = reader.readAllStandardOutput();
+    const auto *samples = reinterpret_cast<const qint16 *>(sound.constData());
+    const qsizetype start = clip.value(QLatin1String("start")).toInt() - firstFrame;
+    for (qsizetype i = 0; i < sound.size() / 2; i++) {
+        const qsizetype frame = start + qsizetype(i * fps / rate);
+        if (frame < energy.size()) {
+            energy[frame] += std::pow(samples[i] / 32768., 2) * fps / rate;
+        }
+    }
+    return {};
+}
+
+/** @brief The ranges where @p matches is true, as pairs of the first frame and the frame after the last. */
+QList<std::pair<int, int>> ranges(const QList<bool> &matches)
+{
+    QList<std::pair<int, int>> found;
+    for (int i = 0; i < matches.size(); i++) {
+        if (matches[i] && (i == 0 || !matches[i - 1])) {
+            found.append({i, i});
+        }
+        if (matches[i]) {
+            found.last().second = i + 1;
+        }
+    }
+    return found;
+}
+
+/** @brief Finds the pauses in the sound Kdenlive names. The numbers were tried on 18 minutes of recordings in a room with a loud fan. */
+QJsonObject findPauses(const QJsonObject &params)
+{
+    const QJsonObject sound = callKdenlive(QStringLiteral("sound"), {{QStringLiteral("ref"), params.value(QLatin1String("ref"))}});
+    if (sound.value(QLatin1String("status")) != QLatin1String("completed")) {
+        return sound;
+    }
+    const QJsonArray clips = sound.value(QLatin1String("clips")).toArray();
+    const double fps = sound.value(QLatin1String("fps")).toDouble();
+    int first = INT_MAX;
+    int end = 0;
+    for (const QJsonValue &clip : clips) {
+        const int start = clip.toObject().value(QLatin1String("start")).toInt();
+        first = std::min(first, start);
+        end = std::max(end, start + clip.toObject().value(QLatin1String("length")).toInt());
+    }
+    QList<double> energy(end - first, 0.);
+    for (const QJsonValue &clip : clips) {
+        const QString error = listen(clip.toObject(), sound.value(QLatin1String("ffmpeg")).toString(), fps, first, energy);
+        if (!error.isEmpty()) {
+            return failed(error);
+        }
+    }
+    // The loudness of a frame is that of the 0.1 seconds around it
+    const double threshold = params.value(QLatin1String("threshold")).toDouble(-38);
+    const int around = std::max(0, qRound(0.05 * fps) - 1);
+    const auto decibels = [](double mean) { return 10 * std::log10(mean + 1e-10); };
+    const auto loudness = [&](int from, int to) {
+        return decibels(std::accumulate(energy.begin() + from, energy.begin() + to, 0.) / (to - from));
+    };
+    QList<double> levels;
+    QList<bool> loud;
+    for (int i = 0; i < energy.size(); i++) {
+        levels << loudness(std::max(0, i - around), std::min(int(energy.size()), i + around + 1));
+        loud << (levels.last() > threshold);
+    }
+    const auto noises = ranges(loud);
+    for (const auto &[from, to] : noises) {
+        if (to - from < 0.15 * fps) { // Shorter than a word
+            std::fill(loud.begin() + from, loud.begin() + to, false);
+        }
+    }
+    QList<bool> quiet;
+    std::transform(loud.cbegin(), loud.cend(), std::back_inserter(quiet), std::logical_not<>());
+    QJsonArray pauses;
+    const auto silences = ranges(quiet);
+    for (const auto &[from, to] : silences) {
+        if (to - from >= params.value(QLatin1String("min_length")).toInt(qRound(fps))) {
+            pauses.append(QStringLiteral("from=%1 to=%2 length=%3 loudness=%4 dB").arg(first + from).arg(first + to).arg(to - from).arg(qRound(loudness(from, to))));
+        }
+    }
+    std::sort(levels.begin(), levels.end());
+    const QString message = QStringLiteral("Below %1 dB counts as silence. A tenth of the sound is below %2 dB, and a tenth above %3 dB.")
+                                .arg(threshold)
+                                .arg(qRound(levels[levels.size() / 10]))
+                                .arg(qRound(levels[levels.size() * 9 / 10]));
+    return {{QStringLiteral("status"), QStringLiteral("completed")},
+            {QStringLiteral("messages"), QJsonArray{message}},
+            {QStringLiteral("pauses"), pauses},
+            {QStringLiteral("revision"), sound.value(QLatin1String("revision"))}};
+}
+
+/** @brief Runs a tool and turns its answer into an MCP tool result. */
+QJsonObject callTool(const QString &name, const QJsonObject &params)
+{
+    const QJsonObject answer = name == QLatin1String("find_pauses") ? findPauses(params) : callKdenlive(name, params);
     if (answer.contains(QLatin1String("picture"))) {
         const QJsonObject picture{{QStringLiteral("type"), QStringLiteral("image")},
                                   {QStringLiteral("data"), answer.value(QLatin1String("picture"))},
@@ -214,7 +334,7 @@ QJsonObject answer(const QString &method, const QJsonObject &params)
         const QString name = params.value(QLatin1String("name")).toString();
         for (const QJsonValue &known : tools) {
             if (known.toObject().value(QLatin1String("name")) == name) {
-                return callKdenlive(name, params.value(QLatin1String("arguments")).toObject());
+                return callTool(name, params.value(QLatin1String("arguments")).toObject());
             }
         }
         return error(-32602, QStringLiteral("Unknown tool: %1").arg(name));

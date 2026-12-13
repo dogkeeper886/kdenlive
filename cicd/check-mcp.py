@@ -228,9 +228,9 @@ expect("the answer says what the cut changed", lambda: answer, lambda got: got.s
 answer = cut_range(280, 340, first)
 expect("a cut that an older snapshot asks for is refused", lambda: answer,
        lambda got: got == f"status: failed\nerror: The project changed after revision {first}. Take a new snapshot, since positions may have moved.")
-for start, end in (340, 280), (800, 5000), (-1, 10):
-    answer = cut_range(start, end, revision(call("snapshot")))
-    expect(f"cutting {start} to {end} is refused", lambda: answer, lambda got: got == "status: failed\nerror: The project goes from 0 to 913, and a range must end after it starts.")
+for begin, end in (340, 280), (800, 5000), (-1, 10):
+    answer = cut_range(begin, end, revision(call("snapshot")))
+    expect(f"cutting {begin} to {end} is refused", lambda: answer, lambda got: got == "status: failed\nerror: The project goes from 0 to 913, and a range must end after it starts.")
 answer = call("undo", revision=revision(call("snapshot")))
 expect("undo brings back what was cut", saved_clips, lambda got: got == whole)
 expect("the answer names what it undid", lambda: answer, lambda got: re.match(r"status: completed\nmessages:\n  Undone: \d\d:\d\d Extract zone\n", got))
@@ -241,3 +241,28 @@ expect("a cut on a locked track is refused with a clear error", lambda: answer, 
 expect("the refused cut changed nothing", saved_clips, lambda got: got == whole)
 cut_range(280, 340, revision(call("snapshot")), tracks=[ref('track "V2"')])
 expect("cut_range leaves the other tracks alone", saved_clips, lambda got: got == [cut[0]] + whole[1:])
+
+# A recording with noise for a voice and a quiet room behind it. It is silent from 3 to 5 seconds, but for a click in the
+# middle, for half a second at 8, and from 12 to 15.
+voice = "1-between(t,3,5)-between(t,8,8.5)-between(t,12,15)+between(t,4,4.05)"
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=hd1080:r=25:d=18", "-f", "lavfi", "-i", f"anoisesrc=a=0.1:d=18:seed=1,volume='{voice}':eval=frame:precision=double",
+                "-f", "lavfi", "-i", "anoisesrc=a=0.003:d=18:seed=2", "-filter_complex", "[1][2]amix=normalize=0", "-c:v", "mjpeg", "-q:v", "20", "-c:a", "pcm_s16le", "/tmp/recording.avi"], check=True)
+
+
+def pauses(answer):
+    return [(int(start), int(end)) for start, end in re.findall(r"from=(\d+) to=(\d+)", answer)]
+
+
+start("--no-welcome", "-i", "/tmp/recording.avi", settings="[misc]\nagentControl=true\n")
+expect("the recording is in the Project Bin", in_bin, lambda got: "recording.avi" in got, 60)
+expect("Kdenlive asks whether to change the project to the recording's format", windows, lambda got: len(got) == 2)
+call("handle_dialog", button="Cancel")
+click('treeitem "recording.avi"')
+click('button "Insert Clip Zone in Timeline"')
+expect("the recording is in the timeline", lambda: listed('clip "recording.avi" start=0 length=450'), lambda got: len(got) == 2)
+answer = use("find_pauses", 'track "A1"')
+expect("find_pauses finds the two long pauses, in spite of the click", lambda: pauses(answer) or answer,
+       lambda got: len(got) == 2 and all(abs(a - b) <= 2 for found, real in zip(got, [(75, 125), (300, 375)]) for a, b in zip(found, real)))
+expect("find_pauses with min_length finds the short one too", lambda: pauses(use("find_pauses", 'track "A1"', min_length=10)), lambda got: len(got) == 3 and abs(got[1][0] - 200) <= 2)
+expect("find_pauses with a threshold below the room's noise finds none", lambda: use("find_pauses", 'track "A1"', threshold=-70), lambda got: "\npauses: nothing\n" in got)
+expect("find_pauses on a track without sound is refused", lambda: use("find_pauses", 'track "V1"'), lambda got: got == 'status: failed\nerror: "V1" has no sound. Name an audio track, or a clip on one.')

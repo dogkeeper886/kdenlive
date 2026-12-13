@@ -5,6 +5,8 @@
 
 #include "agentserver.h"
 #include "agentsocket.h"
+#include "bin/projectclip.h"
+#include "bin/projectitemmodel.h"
 #include "core.h"
 #include "doc/kdenlivedoc.h"
 #include "doc/kthumb.h"
@@ -238,6 +240,8 @@ void AgentServer::answer(const QByteArray &line, const Reply &reply)
         type(params, sendResult);
     } else if (method == QLatin1String("handle_dialog")) {
         handleDialog(params, sendResult);
+    } else if (method == QLatin1String("sound")) {
+        sound(params, sendResult);
     } else if (method == QLatin1String("cut_range")) {
         cutRange(params, sendResult);
     } else if (method == QLatin1String("undo")) {
@@ -412,6 +416,45 @@ void AgentServer::handleDialog(const QJsonObject &params, const Reply &reply)
         }
     }
     reply(failed(QStringLiteral("The dialog %1 has no button \"%2\". It has %3.").arg(nameOfDialog(open), wanted, names.join(QLatin1String(", ")))));
+}
+
+void AgentServer::sound(const QJsonObject &params, const Reply &reply)
+{
+    const QString ref = params.value(QLatin1String("ref")).toString();
+    const int item = m_snapshot.timelineItem(ref);
+    if (item == -1) {
+        reply(failed(QStringLiteral("No clip or track of the timeline has the number %1. Take a new snapshot.").arg(ref)));
+        return;
+    }
+    const auto model = pCore->window()->getCurrentTimeline()->model();
+    const QString name = model->isTrack(item) ? model->getTrackFullName(item) : model->getClipName(item);
+    QJsonArray clips;
+    const auto items = model->isTrack(item) ? model->getItemsInRange(item, 0, -1, false) : std::unordered_set<int>{item};
+    for (int id : items) {
+        const QModelIndex clip = model->makeClipIndexFromID(id);
+        const QString file = pCore->projectItemModel()->getClipByBinID(model->getClipBinId(id))->url();
+        if (model->getClipState(id).first != PlaylistState::AudioOnly || file.isEmpty()) {
+            continue;
+        }
+        if (model->getClipSpeed(id) != 1 || clip.data(TimelineModel::TimeRemapRole).toBool()) {
+            reply(failed(QStringLiteral("The clip at %1 does not play at normal speed, so its pauses can't be found.").arg(model->getClipPosition(id))));
+            return;
+        }
+        clips.append(QJsonObject{{QStringLiteral("file"), file},
+                                 {QStringLiteral("stream"), clip.data(TimelineModel::AudioStreamRole).toInt()},
+                                 {QStringLiteral("in"), model->getClipIn(id)},
+                                 {QStringLiteral("start"), model->getClipPosition(id)},
+                                 {QStringLiteral("length"), model->getClipPlaytime(id)}});
+    }
+    if (clips.isEmpty()) {
+        reply(failed(QStringLiteral("\"%1\" has no sound. Name an audio track, or a clip on one.").arg(name)));
+        return;
+    }
+    reply({{QStringLiteral("status"), QStringLiteral("completed")},
+           {QStringLiteral("clips"), clips},
+           {QStringLiteral("fps"), pCore->getCurrentFps()},
+           {QStringLiteral("ffmpeg"), KdenliveSettings::ffmpegpath()},
+           {QStringLiteral("revision"), m_revision}});
 }
 
 bool AgentServer::canEdit(const QJsonObject &params, const Reply &reply)

@@ -4,7 +4,7 @@
 
 **First real job:** find the pauses in a voice recording, cut them, close the gaps, and confirm the result.
 
-Status: steps 1 to 4 are built. An agent can list the window's parts and the timeline, look at the window and the video, click, type and answer dialogs. It can cut a range and undo it. It can't listen yet.
+Status: steps 1 to 6 are built. An agent can list the window's parts and the timeline, look at the window and the video, click, type and answer dialogs. It can cut a range, undo it, and find the pauses in a recording.
 
 ## Room to adjust
 
@@ -67,7 +67,7 @@ Each step ends with a check. CI comes first: each tool gets an expect in `cicd/c
 5. **Edit:** `cut_range` and `undo`.
    Check: the owner watches a cut and an undo happen in the window, and a cut on a locked track is refused with a clear message.
 6. **Listen:** `find_pauses`.
-   Check: compare with the 51 sections the owner cut by hand from the October 2026 recordings.
+   Check: compare with the 51 sections the owner cut by hand from the October 2026 recordings. *Done on 2026-12-13:* it finds 50 of them, see [`ACTIONS.md`](ACTIONS.md).
 7. **The whole job:** the agent removes the pauses from a copy of the October project.
    Check: the owner reviews the result in Kdenlive.
 8. **Make the fork stand on its own:** see "Files that only serve KDE" below.
