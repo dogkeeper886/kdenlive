@@ -56,43 +56,47 @@ QString valueOf(QAccessibleInterface *part)
 }
 } // namespace
 
-QString WindowSnapshot::text()
+QStringList WindowSnapshot::lines()
 {
     for (auto it = m_numbers.begin(); it != m_numbers.end();) {
         it = QAccessible::accessibleInterface(it.key()) ? std::next(it) : m_numbers.erase(it);
     }
     QStringList lines;
+    m_listed.clear();
     const QWidgetList windows = QApplication::topLevelWidgets();
     for (QWidget *window : windows) {
         if (window->isVisible() && window->windowType() != Qt::ToolTip) {
             addLines(QAccessible::queryAccessibleInterface(window), 0, lines);
         }
     }
-    return lines.join(QLatin1Char('\n'));
+    return lines;
 }
 
-QString WindowSnapshot::text(QAccessibleInterface *root)
+QStringList WindowSnapshot::lines(QAccessibleInterface *root)
 {
     QStringList lines;
+    m_listed.clear();
     addLines(root, 0, lines);
-    return lines.join(QLatin1Char('\n'));
+    return lines;
+}
+
+QString WindowSnapshot::title(QAccessibleInterface *part)
+{
+    QString name = nameOf(part);
+    if (name.isEmpty()) {
+        name = spareName(part);
+    }
+    return name.isEmpty() ? roleOf(part) : QStringLiteral("%1 \"%2\"").arg(roleOf(part), name.replace(QLatin1Char('"'), QLatin1String("\\\"")));
 }
 
 void WindowSnapshot::addLines(QAccessibleInterface *part, int depth, QStringList &lines)
 {
-    if (!part || !part->isValid() || part->state().invisible) {
+    if (!part || !part->isValid() || part->state().invisible || m_listed.contains(QAccessible::uniqueId(part))) {
         return;
     }
-    QString name = nameOf(part);
-    const bool usable = canBeUsed(part);
-    if (!name.isEmpty() || usable) {
-        if (name.isEmpty()) {
-            name = spareName(part);
-        }
-        QString line = QString(depth * 2, QLatin1Char(' ')) + QStringLiteral("- ") + roleOf(part);
-        if (!name.isEmpty()) {
-            line += QStringLiteral(" \"%1\"").arg(QString(name).replace(QLatin1Char('"'), QLatin1String("\\\"")));
-        }
+    m_listed.insert(QAccessible::uniqueId(part));
+    if (!nameOf(part).isEmpty() || canBeUsed(part)) {
+        QString line = QString(depth * 2, QLatin1Char(' ')) + QStringLiteral("- ") + title(part);
         const QAccessible::State state = part->state();
         if (state.disabled) {
             line += QStringLiteral(" [disabled]");
@@ -105,7 +109,7 @@ void WindowSnapshot::addLines(QAccessibleInterface *part, int depth, QStringList
         }
         line += QStringLiteral(" [ref=e%1]").arg(number(part));
         const QString value = valueOf(part);
-        if (!value.isEmpty() && value != name) {
+        if (!value.isEmpty() && value != nameOf(part)) {
             line += QStringLiteral(": ") + value;
         }
         lines << line;

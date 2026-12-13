@@ -26,7 +26,7 @@ const int answerTimeout = 30000;
 
 const QString instructions =
     QStringLiteral("Controls the Kdenlive video editor that is open on this computer. Call snapshot first: it lists the visible parts of the window, "
-                   "each with a number such as e34.");
+                   "each with a number such as e34. Act on a part by its number, then read in the answer what changed.");
 
 QJsonObject serverInfo()
 {
@@ -61,18 +61,50 @@ QJsonObject toolResult(const QString &text, bool isError)
     return result({{QStringLiteral("content"), QJsonArray{block}}, {QStringLiteral("isError"), isError}});
 }
 
-QJsonArray tools()
+QJsonObject tool(const char *name, const char *description, const QMap<QString, QString> &inputs, const QStringList &required, bool readOnly)
 {
-    const QJsonObject target{{QStringLiteral("type"), QStringLiteral("string")},
-                             {QStringLiteral("description"), QStringLiteral("Number of one part, such as e34, to list only that part and what it holds")}};
-    return {QJsonObject{
-        {QStringLiteral("name"), QStringLiteral("snapshot")},
-        {QStringLiteral("description"),
-         QStringLiteral("List the open project and the visible parts of the Kdenlive window as text. Each part has a number, its name and its state.")},
-        {QStringLiteral("inputSchema"),
-         QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}, {QStringLiteral("properties"), QJsonObject{{QStringLiteral("target"), target}}}}},
-        {QStringLiteral("annotations"), QJsonObject{{QStringLiteral("readOnlyHint"), true}}},
-    }};
+    QJsonObject properties;
+    for (auto it = inputs.begin(); it != inputs.end(); ++it) {
+        properties.insert(it.key(), QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}, {QStringLiteral("description"), it.value()}});
+    }
+    return {{QStringLiteral("name"), QLatin1String(name)},
+            {QStringLiteral("description"), QLatin1String(description)},
+            {QStringLiteral("inputSchema"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
+                                                       {QStringLiteral("properties"), properties},
+                                                       {QStringLiteral("required"), QJsonArray::fromStringList(required)}}},
+            {QStringLiteral("annotations"), QJsonObject{{QStringLiteral("readOnlyHint"), readOnly}}}};
+}
+
+const QJsonArray tools{
+    tool("snapshot", "List the open project and the visible parts of the Kdenlive window as text. Each part has a number, its name and its state.",
+         {{QStringLiteral("target"), QStringLiteral("Number of one part, such as e34, to list only that part and what it holds")}}, {}, true),
+    tool("click", "Click a part of the window with the mouse: press a button, open a menu or a tab, select an item. The answer says what changed.",
+         {{QStringLiteral("ref"), QStringLiteral("Number of the part, such as e34, from the last snapshot or answer")}}, {QStringLiteral("ref")}, false),
+};
+
+/** @brief Writes Kdenlive's answer as text, one section after the other. See mcp/ACTIONS.md. */
+QString text(const QJsonObject &answer)
+{
+    if (answer.contains(QLatin1String("snapshot"))) {
+        return answer.value(QLatin1String("snapshot")).toString();
+    }
+    QString text = QStringLiteral("status: ") + answer.value(QLatin1String("status")).toString();
+    if (answer.contains(QLatin1String("error"))) {
+        return text + QStringLiteral("\nerror: ") + answer.value(QLatin1String("error")).toString();
+    }
+    for (const QString &section : {QStringLiteral("messages"), QStringLiteral("changed")}) {
+        const QJsonArray lines = answer.value(section).toArray();
+        text += QStringLiteral("\n%1:%2").arg(section, lines.isEmpty() ? QStringLiteral(" nothing") : QString());
+        for (const QJsonValue &line : lines) {
+            text += QStringLiteral("\n  ") + line.toString();
+        }
+    }
+    return text;
+}
+
+QJsonObject failed(const QString &error)
+{
+    return toolResult(QStringLiteral("status: failed\nerror: ") + error, true);
 }
 
 /** @brief Passes one call to Kdenlive and turns its answer into an MCP tool result. */
@@ -81,9 +113,8 @@ QJsonObject callKdenlive(const QString &method, const QJsonObject &params)
     QLocalSocket socket;
     socket.connectToServer(agentSocketPath());
     if (!socket.waitForConnected(2000)) {
-        return toolResult(QStringLiteral("Kdenlive is not running, or it does not let agents in. Start Kdenlive and turn on \"Let AI agents on this "
-                                         "computer control Kdenlive\" in Settings > Configure Kdenlive > Misc."),
-                          true);
+        return failed(QStringLiteral("Kdenlive is not running, or it does not let agents in. Start Kdenlive and turn on \"Let AI agents on this "
+                                     "computer control Kdenlive\" in Settings > Configure Kdenlive > Misc."));
     }
     const QJsonObject call{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
                            {QStringLiteral("id"), 1},
@@ -92,17 +123,15 @@ QJsonObject callKdenlive(const QString &method, const QJsonObject &params)
     socket.write(QJsonDocument(call).toJson(QJsonDocument::Compact) + '\n');
     while (!socket.canReadLine()) {
         if (!socket.waitForReadyRead(answerTimeout)) {
-            return toolResult(QStringLiteral("Kdenlive did not answer. It may be busy, or it may have closed."), true);
+            return failed(QStringLiteral("Kdenlive did not answer. It may be busy, or it may have closed."));
         }
     }
     const QJsonObject reply = QJsonDocument::fromJson(socket.readLine()).object();
-    const QJsonObject answer = reply.value(QLatin1String("result")).toObject();
-    if (answer.value(QLatin1String("status")) == QLatin1String("completed")) {
-        return toolResult(answer.value(QLatin1String("snapshot")).toString(), false);
+    if (reply.contains(QLatin1String("error"))) {
+        return failed(reply.value(QLatin1String("error")).toObject().value(QLatin1String("message")).toString());
     }
-    const QString message = reply.contains(QLatin1String("error")) ? reply.value(QLatin1String("error")).toObject().value(QLatin1String("message")).toString()
-                                                                   : answer.value(QLatin1String("error")).toString();
-    return toolResult(message, true);
+    const QJsonObject answer = reply.value(QLatin1String("result")).toObject();
+    return toolResult(text(answer), answer.value(QLatin1String("status")) != QLatin1String("completed"));
 }
 
 QJsonObject answer(const QString &method, const QJsonObject &params)
@@ -130,14 +159,16 @@ QJsonObject answer(const QString &method, const QJsonObject &params)
         return result({});
     }
     if (method == QLatin1String("tools/list")) {
-        return cacheable({{QStringLiteral("tools"), tools()}});
+        return cacheable({{QStringLiteral("tools"), tools}});
     }
     if (method == QLatin1String("tools/call")) {
-        const QString tool = params.value(QLatin1String("name")).toString();
-        if (tool != QLatin1String("snapshot")) {
-            return error(-32602, QStringLiteral("Unknown tool: %1").arg(tool));
+        const QString name = params.value(QLatin1String("name")).toString();
+        for (const QJsonValue &known : tools) {
+            if (known.toObject().value(QLatin1String("name")) == name) {
+                return callKdenlive(name, params.value(QLatin1String("arguments")).toObject());
+            }
         }
-        return callKdenlive(tool, params.value(QLatin1String("arguments")).toObject());
+        return error(-32602, QStringLiteral("Unknown tool: %1").arg(name));
     }
     return error(-32601, QStringLiteral("Method not found"));
 }

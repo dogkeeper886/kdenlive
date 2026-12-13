@@ -2,7 +2,7 @@
 
 The contract between an AI agent and Kdenlive: each tool, its answer and its errors. It follows Playwright MCP: the agent lists the parts of the window, acts on one by its number, and reads what changed.
 
-Status: `snapshot` is built and checked by `cicd/check-mcp.py`, without the timeline, the revision and the other sections of the answer. The other tools are not built yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
+Status: `snapshot` (without the timeline) and `click` are built, and `cicd/check-mcp.py` checks them on every push. The answer has no `dialog` and no `revision` yet. The other tools are not built yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
 
 ## How Kdenlive answers
 
@@ -41,7 +41,7 @@ project: october.kdenlive, unsaved changes, 60 fps, playhead 21325, revision 7
 | Timeline: tracks, clips, gaps, markers | `TimelineItemModel` | Clips yes, all 120. Tracks, gaps and markers no |
 | Project line at the top | Project, monitor, undo stack | Partly |
 
-- **A number belongs to one part.** It stays the same while the part, its role and its name stay the same, as in Playwright. A number that is no longer valid gives an error, never a guess.
+- **A number belongs to one part.** It stays the same while the part, its role and its name stay the same, as in Playwright. A number that is no longer valid gives an error, never a guess. When Kdenlive rebuilds a list, such as the Project Bin after a new folder, its items get new numbers, and the answer shows them.
 - **A name comes from Kdenlive**, as in Playwright, or else from the tooltip. Kdenlive left 28 of the 186 visible parts without one, so this fork adds them in Kdenlive's source, where screen readers find them too. `cicd/check-mcp.py` opens each tab of the window and expects a name on every button and field.
 - **A panel holds its parts.** Both monitors have a button "Rewind", and the panel around it says which monitor it belongs to. Each track in the mixer and in the timeline is a group of its own.
 - **All times are frames.** The project line gives the frames per second.
@@ -77,9 +77,11 @@ Three rules the tests showed to be needed:
 
 | Tool | Input | Does | Fails when |
 |---|---|---|---|
-| `click` | `ref` | Presses a button, opens a menu or a tab. On a clip, it selects the clip | The part is gone, hidden or disabled, or a dialog covers it |
+| `click` | `ref` | Clicks the middle of the part with the mouse: presses a button, opens a menu or a tab. On a clip, it selects the clip | The part is gone, hidden or disabled, or a dialog covers it |
 | `type` | `ref`, `text` | Replaces the text of a field | The part takes no text |
 | `handle_dialog` | `button` (its text or number) | Presses that button | No dialog is open, or it has no such button |
+
+**The mouse click is real.** It goes through Qt like the click of a user, with the function Qt's own test library uses, so it also closes an open menu that is in the way. A part that is scrolled out of view is pressed through its accessibility action, because the mouse would hit another part.
 
 While a dialog is open, every tool but `snapshot`, `take_screenshot`, `click`, `type` and `handle_dialog` fails and names the dialog.
 

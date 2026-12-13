@@ -45,8 +45,19 @@ def windows():
     return [w.name for w in app().children if w.showing]
 
 
+def in_bin():
+    """What the Project Bin lists, or nothing when another tab hides it."""
+    panel = parts("filler", "Project Bin")[0]
+    return [n.name for n in parts("table cell", inside=panel) if n.showing and panel.showing]
+
+
 def clips_in_bin():
-    return [n.name for n in parts("table cell", "Color Clip") if n.showing]
+    return [name for name in in_bin() if name == "Color Clip"]
+
+
+def whole_window():
+    """Every visible part with its name and whether it can be used, to see if anything changed."""
+    return [(n.roleName, n.name, n.sensitive) for n in parts() if n.showing]
 
 
 def status_bar():

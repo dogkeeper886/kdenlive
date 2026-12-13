@@ -10,7 +10,7 @@ import json
 import re
 import subprocess
 
-from window import around, clips_in_bin, enabled, expect, nameless, parts, press, start, windows
+from window import around, clips_in_bin, enabled, expect, in_bin, nameless, parts, press, start, whole_window, windows
 
 mcp = subprocess.Popen(["/kdenlive/prefix/bin/kdenlive_mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
@@ -38,6 +38,11 @@ def listed(part):
     return found
 
 
+def ref(part):
+    """The number of this part."""
+    return re.search(r"\[ref=(e\d+)\]", listed(part)[0][-1]).group(1)
+
+
 def named(parts):
     """The names of these snapshot lines, from the inside out."""
     return [re.search(r'^\w+ "(.*?)"( \[|$)', part).group(1) for part in reversed(parts)]
@@ -55,3 +60,13 @@ expect('each "Rewind" says which monitor it belongs to', lambda: [[named(path[:-
 for tab in [n.name for n in parts("page tab") if n.showing]:
     press("page tab", tab)
     expect(f'with "{tab}" open, every button and field has a name', nameless, lambda got: got == [])
+
+before = whole_window()
+answer = call("click", ref=ref('button "Undo"'))
+expect('click on the disabled "Undo" is refused with a clear error', lambda: answer, lambda got: got == 'status: failed\nerror: button "Undo" is disabled.')
+expect("the refused click changed nothing", whole_window, lambda got: got == before)
+call("click", ref=ref('pagetab "Project Bin"'))
+expect('click on the tab "Project Bin" opens it', in_bin, lambda got: len(got) == 4)
+answer = call("click", ref=ref('button "Create Folder"'))
+expect('click on "Create Folder" makes a folder in the Project Bin', in_bin, lambda got: "Folder" in got)
+expect("the answer says what changed", lambda: answer, lambda got: got.startswith("status: completed\n") and '+ treeitem "Folder"' in got)

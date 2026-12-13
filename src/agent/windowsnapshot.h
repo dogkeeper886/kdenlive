@@ -7,6 +7,7 @@
 
 #include <QAccessible>
 #include <QHash>
+#include <QSet>
 #include <QStringList>
 
 /** @class WindowSnapshot
@@ -17,11 +18,13 @@ class WindowSnapshot
 {
 public:
     /** @brief The parts of all visible windows, one per line, indented by depth. */
-    QString text();
+    QStringList lines();
     /** @brief The part @p root and the parts inside it. */
-    QString text(QAccessibleInterface *root);
+    QStringList lines(QAccessibleInterface *root);
     /** @brief The visible part with the number @p ref, such as "e34", or nullptr when no part has it any more. */
     QAccessibleInterface *part(const QString &ref) const;
+    /** @brief The role and the name of a part, such as: button "Save" */
+    static QString title(QAccessibleInterface *part);
 
 private:
     struct Number
@@ -31,6 +34,8 @@ private:
         QString name;
     };
     void addLines(QAccessibleInterface *part, int depth, QStringList &lines);
+    /** @brief The parts in the list so far. An open menu is a window and also a part of its menu item. */
+    QSet<QAccessible::Id> m_listed;
     int number(QAccessibleInterface *part);
     QHash<QAccessible::Id, Number> m_numbers;
     int m_last{0};

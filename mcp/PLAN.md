@@ -133,6 +133,7 @@ If Kdenlive isn't open, every action answers "Kdenlive is not running" instead o
 - That Kdenlive's app ID can be changed without side effects. Step 8 tests this.
 - That pauses can be found reliably in these recordings. Step 6 tests this.
 - Why `titlertest` fails in the build on Rocky Linux 9. The other 40 tests pass.
+- Why Kdenlive crashed once, in about 55 starts, while it opened the test project on 2026-12-13. The playback thread (`consumer_read_ahead_thread` in MLT) used a colour clip that was already freed. The agent's code was not involved, so CI can fail once in a while on this bug of 26.12.0.
 
 [`ACTIONS.md`](ACTIONS.md) lists what is not proven about the tools.
 

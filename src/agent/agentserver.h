@@ -10,6 +10,8 @@
 #include <QJsonObject>
 #include <QLocalServer>
 
+#include <functional>
+
 /** @class AgentServer
     @brief Answers an AI agent's calls, which kdenlive_mcp passes on as JSON-RPC 2.0, one message per line.
     Only the same user can connect, and only while the setting "agentControl" is on. See mcp/ACTIONS.md.
@@ -23,10 +25,18 @@ public:
     bool listen(const QString &path);
 
 private:
+    using Reply = std::function<void(const QJsonObject &)>;
     void applySetting();
     void connectAgent();
-    QJsonObject answer(const QByteArray &line);
-    QJsonObject snapshot(const QJsonObject &params);
+    void answer(const QByteArray &line, const Reply &reply);
+    void snapshot(const QJsonObject &params, const Reply &reply);
+    void click(const QJsonObject &params, const Reply &reply);
+    /** @brief Runs @p action, waits until the window is still, and replies with what changed. */
+    void act(const std::function<void()> &action, const Reply &reply);
+    void replyWhenStill(const QStringList &before, const QStringList &last, int tries, const Reply &reply);
+    QStringList state();
     QLocalServer m_server;
     WindowSnapshot m_snapshot;
+    /** @brief What Kdenlive told the user since the last call started. */
+    QStringList m_messages;
 };
