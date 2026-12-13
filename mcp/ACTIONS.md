@@ -55,7 +55,7 @@ project: october.kdenlive, unsaved changes, 60 fps, revision 7, playhead 21325
 | `error` | Why it failed, in one sentence | schema.org `error`, MCP `isError` |
 | `dialog` | The open dialog: its text and its buttons with numbers. Left out when none is open | Playwright "Modal state" |
 | `messages` | Messages Kdenlive showed **since this call started** | Playwright "Events" |
-| `changed` | The lines removed and added in the list | Playwright snapshot changes |
+| `changed` | The lines removed and added in the list. Clips that only moved are counted in one line, such as `~ 118 clips moved by -60 frames, the first one to 4200` | Playwright snapshot changes |
 | `revision` | The revision after the call | |
 
 A refused call holds only `status` and `error`, and changes nothing.
@@ -124,7 +124,7 @@ What the code says about `cut_range`:
 | Missed | 1 | 76% of it is as loud as speech, so it is not a pause. The owner cut words there |
 | Extra | 60 | 19 lie in parts the owner left out at the start or end of a recording. 41 lie in parts the owner kept, 25 of them shorter than 1.5 seconds. The longest two, of 21 and 15 seconds, show the screen without a voice |
 
-The result hardly moves with the settings: between -40 and -36 dB it finds 47 to 50. The owner doesn't cut a pause from edge to edge: about 0.6 seconds stay after the last word, and 0.35 seconds before the next one. The tool's description tells the agent so.
+The result hardly moves with the settings: between -40 and -36 dB it finds 46 to 50. The owner doesn't cut a pause from edge to edge: about 0.6 seconds stay after the last word, and 0.35 seconds before the next one. The tool's description tells the agent so.
 
 ## Example: a refused cut
 

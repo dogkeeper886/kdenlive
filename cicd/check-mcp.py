@@ -182,7 +182,7 @@ expect("the playhead stayed where it was", lambda: call("snapshot").split("\n")[
 expect("a frame outside the project is refused", lambda: call("take_screenshot", frame=5000), lambda got: got == "status: failed\nerror: The project has no frame 5000. Its last one is 972.")
 
 
-def saved_clips():
+def saved_clips(project):
     """The start and length of each clip, track by track from the top, in the project file that Kdenlive saves."""
     if enabled("Save")["Save"]:
         press("push button", "Save")
@@ -222,8 +222,9 @@ first = revision(call("snapshot"))
 answer = cut_range(280, 340, first)
 press("push button", "Save")
 press("push button", "OK")  # The test project is of an older version, and Kdenlive says that it keeps a copy of it
-expect("cut_range removes the range on every track and closes the gap", saved_clips, lambda got: got == cut)
+expect("cut_range removes the range on every track and closes the gap", lambda: saved_clips(project), lambda got: got == cut)
 expect("the answer says what the cut changed", lambda: answer, lambda got: got.startswith("status: completed\n") and "+ gap start=0 length=476" in got and revision(got) > first)
+expect("the answer counts the clips that only moved", lambda: answer, lambda got: "\n  ~ 3 clips moved by -60 frames, the first one to 304\n" in got and "start=304" not in got)
 
 answer = cut_range(280, 340, first)
 expect("a cut that an older snapshot asks for is refused", lambda: answer,
@@ -232,15 +233,15 @@ for begin, end in (340, 280), (800, 5000), (-1, 10):
     answer = cut_range(begin, end, revision(call("snapshot")))
     expect(f"cutting {begin} to {end} is refused", lambda: answer, lambda got: got == "status: failed\nerror: The project goes from 0 to 913, and a range must end after it starts.")
 answer = call("undo", revision=revision(call("snapshot")))
-expect("undo brings back what was cut", saved_clips, lambda got: got == whole)
+expect("undo brings back what was cut", lambda: saved_clips(project), lambda got: got == whole)
 expect("the answer names what it undid", lambda: answer, lambda got: re.match(r"status: completed\nmessages:\n  Undone: \d\d:\d\d Extract zone\n", got))
 
 call("click", ref=ref('button "Lock track"', inside='grouping "V1"'))
 answer = cut_range(280, 340, revision(call("snapshot")))
 expect("a cut on a locked track is refused with a clear error", lambda: answer, lambda got: got == "status: failed\nerror: Track V1 is locked. Unlock it, or leave it out of tracks.")
-expect("the refused cut changed nothing", saved_clips, lambda got: got == whole)
+expect("the refused cut changed nothing", lambda: saved_clips(project), lambda got: got == whole)
 cut_range(280, 340, revision(call("snapshot")), tracks=[ref('track "V2"')])
-expect("cut_range leaves the other tracks alone", saved_clips, lambda got: got == [cut[0]] + whole[1:])
+expect("cut_range leaves the other tracks alone", lambda: saved_clips(project), lambda got: got == [cut[0]] + whole[1:])
 
 # A recording with noise for a voice and a quiet room behind it. It is silent from 3 to 5 seconds, but for a click in the
 # middle, for half a second at 8, and from 12 to 15.
@@ -253,7 +254,11 @@ def pauses(answer):
     return [(int(start), int(end)) for start, end in re.findall(r"from=(\d+) to=(\d+)", answer)]
 
 
-start("--no-welcome", "-i", "/tmp/recording.avi", settings="[misc]\nagentControl=true\n")
+start("--no-welcome", settings="[misc]\nagentControl=true\n")
+expect("an empty project opens", windows, lambda got: got == ["Untitled / HD 1080p 25 fps — Kdenlive"], 60)
+click('buttonmenu "Add Clip or Folder…"')
+use("type", 'combobox "Name:"', text="/tmp/recording.avi")
+call("handle_dialog", button="OK")
 expect("the recording is in the Project Bin", in_bin, lambda got: "recording.avi" in got, 60)
 expect("Kdenlive asks whether to change the project to the recording's format", windows, lambda got: len(got) == 2)
 call("handle_dialog", button="Cancel")
@@ -266,3 +271,20 @@ expect("find_pauses finds the two long pauses, in spite of the click", lambda: p
 expect("find_pauses with min_length finds the short one too", lambda: pauses(use("find_pauses", 'track "A1"', min_length=10)), lambda got: len(got) == 3 and abs(got[1][0] - 200) <= 2)
 expect("find_pauses with a threshold below the room's noise finds none", lambda: use("find_pauses", 'track "A1"', threshold=-70), lambda got: "\npauses: nothing\n" in got)
 expect("find_pauses on a track without sound is refused", lambda: use("find_pauses", 'track "V1"'), lambda got: got == 'status: failed\nerror: "V1" has no sound. Name an audio track, or a clip on one.')
+
+# The whole job: cut the pauses, from the last to the first, but leave 15 frames after the voice and 9 before it
+clips = [(0, 450)]
+for begin, end in reversed(pauses(answer)):
+    begin, end = begin + 15, end - 9
+    cut_range(begin, end, revision(call("snapshot")))
+    clips = [(0, begin), (begin, clips[0][1] - end)] + [(at - end + begin, length) for at, length in clips[1:]]
+    expect(f"after the cut from {begin} to {end}, snapshot shows {sum(length for _, length in clips)} frames without a gap",
+           lambda: [(int(a), int(b)) for a, b in re.findall(r'clip "recording.avi" start=(\d+) length=(\d+)', call("snapshot"))], lambda got: got == clips * 2)
+click('button "Save"')
+use("type", 'editabletext "File name:"', text="/tmp/job.kdenlive")
+call("handle_dialog", button="Save")
+expect("the project is saved under its new name", windows, lambda got: got == ["job / HD 1080p 25 fps — Kdenlive"])
+expect("the saved project has these clips", lambda: saved_clips("/tmp/job.kdenlive"), lambda got: got == [[], clips, clips, []])
+start("/tmp/job.kdenlive", settings="[misc]\nagentControl=true\n")
+expect("the project opens again with the same clips", lambda: len(listed('clip "recording.avi"')), lambda got: got == 2 * len(clips), 60)
+expect("no dialog is open", windows, lambda got: got == ["job / HD 1080p 25 fps — Kdenlive"])

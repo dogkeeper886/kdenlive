@@ -30,6 +30,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QQuickItem>
+#include <QRegularExpression>
 #include <QTimer>
 #include <QUndoGroup>
 #include <QtConcurrentRun>
@@ -154,6 +155,37 @@ QStringList missingIn(const QStringList &others, const QStringList &lines, const
         }
     }
     return missing;
+}
+/** @brief Takes the clips that only moved out of both lists, and returns one line for all that moved by the same distance. */
+QStringList movedClips(QStringList &removed, QStringList &added)
+{
+    static const QRegularExpression clip(QStringLiteral("^. (clip \".*\") start=(\\d+) (length=.*)$"));
+    QHash<QString, std::pair<int, QString>> old; // The position and the line of each clip, by the rest of its line
+    for (const QString &line : std::as_const(removed)) {
+        const auto match = clip.match(line);
+        if (match.hasMatch()) {
+            old.insert(match.captured(1) + match.captured(3), {match.captured(2).toInt(), line});
+        }
+    }
+    QMap<int, std::pair<int, int>> moves; // How many clips moved by this distance, and the new position of the first
+    added.removeIf([&](const QString &line) {
+        const auto match = clip.match(line);
+        const auto was = old.constFind(match.captured(1) + match.captured(3));
+        if (!match.hasMatch() || was == old.cend()) {
+            return false;
+        }
+        const int position = match.captured(2).toInt();
+        auto &[count, first] = moves[position - was->first];
+        first = count == 0 ? position : std::min(first, position);
+        count++;
+        removed.removeOne(was->second);
+        return true;
+    });
+    QStringList lines;
+    for (auto it = moves.cbegin(); it != moves.cend(); ++it) {
+        lines << QStringLiteral("~ %1 clips moved by %2 frames, the first one to %3").arg(it->first).arg(it.key()).arg(it->second);
+    }
+    return lines;
 }
 } // namespace
 
@@ -357,12 +389,13 @@ void AgentServer::type(const QJsonObject &params, const Reply &reply)
     if (!part) {
         return;
     }
-    if (!part->editableTextInterface() || part->state().readOnly) {
+    const auto *list = qobject_cast<QComboBox *>(part->object());
+    const QPointer<QObject> field = list ? list->lineEdit() : part->object();
+    QAccessibleInterface *editor = field ? QAccessible::queryAccessibleInterface(field) : nullptr;
+    if (!editor || !editor->editableTextInterface() || editor->state().readOnly) {
         reply(failed(QStringLiteral("%1 takes no text.").arg(WindowSnapshot::title(part))));
         return;
     }
-    const auto *list = qobject_cast<QComboBox *>(part->object());
-    const QPointer<QObject> field = list ? list->lineEdit() : part->object();
     const QString text = params.value(QLatin1String("text")).toString();
     const bool submit = params.value(QLatin1String("submit")).toBool();
     act([field, text, submit]() {
@@ -581,11 +614,13 @@ void AgentServer::replyWhenStill(const QStringList &before, const QStringList &l
             replyWhenStill(before, now, tries - 1, reply);
             return;
         }
-        const QStringList changed = missingIn(now, before, QStringLiteral("- ")) + missingIn(before, now, QStringLiteral("+ "));
+        QStringList removed = missingIn(now, before, QStringLiteral("- "));
+        QStringList added = missingIn(before, now, QStringLiteral("+ "));
+        const QStringList moved = movedClips(removed, added);
         reply({{QStringLiteral("status"), QStringLiteral("completed")},
                {QStringLiteral("dialog"), QJsonArray::fromStringList(dialog())},
                {QStringLiteral("messages"), QJsonArray::fromStringList(m_messages)},
-               {QStringLiteral("changed"), QJsonArray::fromStringList(changed)},
+               {QStringLiteral("changed"), QJsonArray::fromStringList(removed + added + moved)},
                {QStringLiteral("revision"), m_revision}});
     });
 }
