@@ -61,33 +61,51 @@ QJsonObject toolResult(const QString &text, bool isError)
     return result({{QStringLiteral("content"), QJsonArray{block}}, {QStringLiteral("isError"), isError}});
 }
 
-QJsonObject tool(const char *name, const char *description, const QMap<QString, QString> &inputs, const QStringList &required, bool readOnly)
+struct Input
+{
+    const char *name;
+    const char *type;
+    const char *description;
+    bool required{true};
+};
+
+QJsonObject tool(const char *name, const char *description, const QList<Input> &inputs, bool readOnly = false)
 {
     QJsonObject properties;
-    for (auto it = inputs.begin(); it != inputs.end(); ++it) {
-        const QString type = it.key() == QLatin1String("submit") ? QStringLiteral("boolean") : QStringLiteral("string");
-        properties.insert(it.key(), QJsonObject{{QStringLiteral("type"), type}, {QStringLiteral("description"), it.value()}});
+    QJsonArray required;
+    for (const Input &input : inputs) {
+        properties.insert(QLatin1String(input.name), QJsonObject{{QStringLiteral("type"), QLatin1String(input.type)},
+                                                                 {QStringLiteral("description"), QLatin1String(input.description)}});
+        if (input.required) {
+            required.append(QLatin1String(input.name));
+        }
     }
     return {{QStringLiteral("name"), QLatin1String(name)},
             {QStringLiteral("description"), QLatin1String(description)},
-            {QStringLiteral("inputSchema"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
-                                                       {QStringLiteral("properties"), properties},
-                                                       {QStringLiteral("required"), QJsonArray::fromStringList(required)}}},
+            {QStringLiteral("inputSchema"),
+             QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}, {QStringLiteral("properties"), properties}, {QStringLiteral("required"), required}}},
             {QStringLiteral("annotations"), QJsonObject{{QStringLiteral("readOnlyHint"), readOnly}}}};
 }
 
+const bool optional = false;
+const bool readOnly = true;
+
 const QJsonArray tools{
-    tool("snapshot", "List the open project and the visible parts of the Kdenlive window as text. Each part has a number, its name and its state.",
-         {{QStringLiteral("target"), QStringLiteral("Number of one part, such as e34, to list only that part and what it holds")}}, {}, true),
+    tool("snapshot",
+         "List the open project, the visible parts of the Kdenlive window, and the tracks, clips and gaps of the timeline, as text. Each part has a number, "
+         "its name and its state. Positions and lengths in the timeline are in frames.",
+         {{"target", "string", "Number of one part, such as e34, to list only that part and what it holds", optional}}, readOnly),
+    tool("take_screenshot",
+         "Take a picture of the Kdenlive window, or of one frame of the video. To act, use snapshot: it lists the numbers of the parts.",
+         {{"frame", "integer", "Frame of the timeline to show instead of the window. The playhead stays where it is", optional}}, readOnly),
     tool("click", "Click a part of the window with the mouse: press a button, open a menu or a tab, select an item. The answer says what changed.",
-         {{QStringLiteral("ref"), QStringLiteral("Number of the part, such as e34, from the last snapshot or answer")}}, {QStringLiteral("ref")}, false),
+         {{"ref", "string", "Number of the part, such as e34, from the last snapshot or answer"}}),
     tool("type", "Replace the text of a field. A field such as a time may need Enter before Kdenlive uses the new text.",
-         {{QStringLiteral("ref"), QStringLiteral("Number of the field, such as e34, from the last snapshot or answer")},
-          {QStringLiteral("text"), QStringLiteral("The new text")},
-          {QStringLiteral("submit"), QStringLiteral("Press Enter after it")}},
-         {QStringLiteral("ref"), QStringLiteral("text")}, false),
+         {{"ref", "string", "Number of the field, such as e34, from the last snapshot or answer"},
+          {"text", "string", "The new text"},
+          {"submit", "boolean", "Press Enter after it", optional}}),
     tool("handle_dialog", "Press a button of the open dialog. Until the dialog is closed, the window behind it takes no clicks.",
-         {{QStringLiteral("button"), QStringLiteral("Text of the button, such as OK, or its number")}}, {QStringLiteral("button")}, false),
+         {{"button", "string", "Text of the button, such as OK, or its number"}}),
 };
 
 /** @brief Writes Kdenlive's answer as text, one section after the other. See mcp/ACTIONS.md. */
@@ -142,6 +160,12 @@ QJsonObject callKdenlive(const QString &method, const QJsonObject &params)
         return failed(reply.value(QLatin1String("error")).toObject().value(QLatin1String("message")).toString());
     }
     const QJsonObject answer = reply.value(QLatin1String("result")).toObject();
+    if (answer.contains(QLatin1String("picture"))) {
+        const QJsonObject picture{{QStringLiteral("type"), QStringLiteral("image")},
+                                  {QStringLiteral("data"), answer.value(QLatin1String("picture"))},
+                                  {QStringLiteral("mimeType"), QStringLiteral("image/png")}};
+        return result({{QStringLiteral("content"), QJsonArray{picture}}, {QStringLiteral("isError"), false}});
+    }
     return toolResult(text(answer), answer.value(QLatin1String("status")) != QLatin1String("completed"));
 }
 

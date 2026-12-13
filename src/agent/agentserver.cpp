@@ -7,6 +7,7 @@
 #include "agentsocket.h"
 #include "core.h"
 #include "doc/kdenlivedoc.h"
+#include "doc/kthumb.h"
 #include "kdenlive_debug.h"
 #include "kdenlivesettings.h"
 #include "mainwindow.h"
@@ -15,6 +16,7 @@
 #include "timeline2/view/timelinewidget.h"
 
 #include <QApplication>
+#include <QBuffer>
 #include <QComboBox>
 #include <QInputMethodEvent>
 #include <QJsonArray>
@@ -22,10 +24,12 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QLocalSocket>
+#include <QPainter>
 #include <QPointer>
 #include <QPushButton>
 #include <QQuickItem>
 #include <QTimer>
+#include <QtConcurrentRun>
 #include <QWindow>
 
 // Qt's test library sends its clicks with this function of QtGui, so they arrive like those of a real mouse
@@ -109,6 +113,27 @@ void clickAt(QWindow *window, const QPoint &position)
     send(QEvent::MouseMove, Qt::NoButton, Qt::NoButton);
     send(QEvent::MouseButtonPress, Qt::LeftButton, Qt::LeftButton);
     send(QEvent::MouseButtonRelease, Qt::NoButton, Qt::LeftButton);
+}
+
+/** @brief The main window with the open dialogs and menus. It shows nothing but Kdenlive, whatever else is on the screen. */
+QImage pictureOfWindow()
+{
+    QList<QWidget *> windows{pCore->window()};
+    QRect area = pCore->window()->geometry();
+    const QWidgetList others = QApplication::topLevelWidgets() << QApplication::activeModalWidget() << QApplication::activePopupWidget(); // Topmost last
+    for (QWidget *other : others) {
+        if (other && other->isVisible() && other != pCore->window()) {
+            windows << other;
+            area |= other->geometry();
+        }
+    }
+    QImage picture(area.size(), QImage::Format_RGB32);
+    picture.fill(Qt::black);
+    QPainter painter(&picture);
+    for (QWidget *window : std::as_const(windows)) {
+        painter.drawPixmap(window->geometry().translated(-area.topLeft()), window->grab());
+    }
+    return picture;
 }
 
 /** @brief The lines of @p lines that @p others lacks, without their indent. */
@@ -201,6 +226,8 @@ void AgentServer::answer(const QByteArray &line, const Reply &reply)
         send(rpcError(-32700, parseError.errorString()));
     } else if (method == QLatin1String("snapshot")) {
         snapshot(params, sendResult);
+    } else if (method == QLatin1String("take_screenshot")) {
+        takeScreenshot(params, sendResult);
     } else if (method == QLatin1String("click")) {
         click(params, sendResult);
     } else if (method == QLatin1String("type")) {
@@ -227,6 +254,41 @@ void AgentServer::snapshot(const QJsonObject &params, const Reply &reply)
         lines = QStringList(first, std::find_if(first + 1, lines.cend(), [&](const QString &line) { return indent(line) <= indent(*first); }));
     }
     reply({{QStringLiteral("status"), QStringLiteral("completed")}, {QStringLiteral("snapshot"), lines.join(QLatin1Char('\n'))}});
+}
+
+void AgentServer::takeScreenshot(const QJsonObject &params, const Reply &reply)
+{
+    const auto send = [reply](const QImage &image) {
+        if (image.isNull()) {
+            reply(failed(QStringLiteral("Kdenlive could not render the picture.")));
+            return;
+        }
+        const int longest = 1568; // Playwright's limit too: a model gets a larger picture scaled down
+        const bool isLarge = std::max(image.width(), image.height()) > longest;
+        QBuffer png;
+        (isLarge ? image.scaled(longest, longest, Qt::KeepAspectRatio, Qt::SmoothTransformation) : image).save(&png, "PNG");
+        reply({{QStringLiteral("status"), QStringLiteral("completed")}, {QStringLiteral("picture"), QString::fromLatin1(png.data().toBase64())}});
+    };
+    if (!params.contains(QLatin1String("frame"))) {
+        send(pictureOfWindow());
+        return;
+    }
+    const int frame = params.value(QLatin1String("frame")).toInt(-1);
+    TimelineWidget *timeline = pCore->window()->getCurrentTimeline();
+    const int last = timeline ? timeline->model()->duration() - 1 : -1;
+    if (frame < 0 || frame > last) {
+        reply(failed(QStringLiteral("The project has no frame %1. Its last one is %2.").arg(frame).arg(last)));
+        return;
+    }
+    // A copy of the project is rendered, so the playhead stays where it is. The rendered previews are left out of it
+    timeline->model()->updatePreviewConnection(false);
+    const QByteArray project = timeline->model()->sceneList(QString()).toUtf8();
+    timeline->model()->updatePreviewConnection(true);
+    QtConcurrent::run([project, frame]() {
+        Mlt::Producer producer(pCore->getProjectProfile(), "xml-string", project.constData());
+        const QSize size = pCore->getCurrentFrameSize();
+        return producer.is_valid() ? KThumb::getFrame(producer, frame, size.width(), size.height(), pCore->getCurrentFrameDisplaySize().width()) : QImage();
+    }).then(this, send);
 }
 
 bool AgentServer::blockedByDialog(const QWidget *window, const Reply &reply)

@@ -93,10 +93,11 @@ def picture():
                     "-i", os.environ["DISPLAY"], "-frames:v", "1", LOGS + ".png"], check=True)
 
 
-def likeness():
-    """1.0 is the same picture as the reference. Without the menu bar it is 0.993."""
-    picture()
-    result = subprocess.run(["ffmpeg", "-i", "cicd/launch-reference.png", "-i", LOGS + ".png", "-lavfi", "ssim", "-f", "null", "-"],
+def likeness(reference="cicd/launch-reference.png", image=None):
+    """How much the screen, or the image, is like the reference. 1.0 is the same picture. Without the menu bar it is 0.993."""
+    if not image:
+        picture()
+    result = subprocess.run(["ffmpeg", "-i", reference, "-i", image or LOGS + ".png", "-lavfi", "ssim", "-f", "null", "-"],
                             capture_output=True, text=True)
     return float(re.search(r"All:([0-9.]+)", result.stderr).group(1))
 

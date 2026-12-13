@@ -2,7 +2,7 @@
 
 The contract between an AI agent and Kdenlive: each tool, its answer and its errors. It follows Playwright MCP: the agent lists the parts of the window, acts on one by its number, and reads what changed.
 
-Status: `snapshot`, `click`, `type` and `handle_dialog` are built, and `cicd/check-mcp.py` checks them on every push. The answer has no `revision` yet. The other tools are not built yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
+Status: `snapshot`, `take_screenshot`, `click`, `type` and `handle_dialog` are built, and `cicd/check-mcp.py` checks them on every push. The answer has no `revision` yet. The other tools are not built yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
 
 ## How Kdenlive answers
 
@@ -71,7 +71,7 @@ Three rules the tests showed to be needed:
 | Tool | Input | Answers with | Kdenlive part |
 |---|---|---|---|
 | `snapshot` | `target` (optional part number) | The list, whole or below one part | See the table above |
-| `take_screenshot` | `target`: `window`, or `frame` with a position | A picture | The window, `MonitorProxy::extractFrame` |
+| `take_screenshot` | `frame` (optional position in the timeline) | A picture of the window with its open dialogs and menus, and of nothing else on the screen. With `frame`, a picture of the video there | `QWidget::grab`. A copy of the project renders the frame, so the playhead stays |
 
 ### Act on the window
 

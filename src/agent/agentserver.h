@@ -33,6 +33,7 @@ private:
     void click(const QJsonObject &params, const Reply &reply);
     void type(const QJsonObject &params, const Reply &reply);
     void handleDialog(const QJsonObject &params, const Reply &reply);
+    void takeScreenshot(const QJsonObject &params, const Reply &reply);
     /** @brief The part with the number "ref". Replies with the reason and returns nullptr when a user couldn't use it now. */
     QAccessibleInterface *usablePart(const QJsonObject &params, const Reply &reply);
     /** @brief True when a dialog keeps the user out of @p window. Then this replies with the reason. */

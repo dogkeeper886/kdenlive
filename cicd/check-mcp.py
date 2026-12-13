@@ -6,11 +6,13 @@
 # The tool acts through kdenlive_mcp, as an agent does. dogtail reads the result from outside, so a tool
 # can't pass by saying "done".
 
+import base64
 import json
+import os
 import re
 import subprocess
 
-from window import around, clips_in_bin, enabled, expect, field, in_bin, nameless, parts, press, start, whole_window, windows
+from window import LOGS, app, around, clips_in_bin, enabled, expect, field, in_bin, likeness, nameless, parts, picture, press, start, whole_window, windows
 
 mcp = subprocess.Popen(["/kdenlive/prefix/bin/kdenlive_mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
@@ -46,6 +48,35 @@ def use(tool, part, **arguments):
 
 def click(part):
     return use("click", part)
+
+
+def screenshot(**arguments):
+    """Save the picture the tool answers with, and return its path."""
+    reply = ask("tools/call", name="take_screenshot", arguments=arguments)
+    if "result" not in reply or reply["result"]["content"][0]["type"] != "image":
+        raise ValueError(reply)
+    open("/tmp/screenshot.png", "wb").write(base64.b64decode(reply["result"]["content"][0]["data"]))
+    return "/tmp/screenshot.png"
+
+
+def likeness_of(name):
+    """How much this window in the tool's picture is like the same window on the screen. The tool leaves the title bars out."""
+    window, main = (next(w for w in app().children if w.name.endswith(end)) for end in (name, "— Kdenlive"))
+    picture()
+    for image, (left, top), cut in (LOGS + ".png", (0, 0), "/tmp/on-screen.png"), (screenshot(), main.position, "/tmp/in-picture.png"):
+        area = "crop={}:{}:{}:{}".format(*window.size, window.position[0] - left, window.position[1] - top)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", image, "-vf", area, cut], check=True)
+    return likeness("/tmp/on-screen.png", "/tmp/in-picture.png")
+
+
+def rendered(project, frame):
+    """This frame of the project file, rendered by MLT without Kdenlive."""
+    libraries = {**os.environ, "LD_LIBRARY_PATH": "/kdenlive/prefix/lib64:/kdenlive/prefix/lib", "QT_QPA_PLATFORM": "offscreen"}
+    subprocess.run(["/kdenlive/prefix/bin/melt", project, f"in={frame}", f"out={frame}", "-consumer", "avformat:/tmp/melt.png", "vcodec=png", "f=image2", "real_time=-1"],
+                   env=libraries, capture_output=True, check=True)
+    # The pixels of this DV project are not square, and a picture's are
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "/tmp/melt.png", "-vf", "scale=768:576,setsar=1", "/tmp/rendered.png"], check=True)
+    return "/tmp/rendered.png"
 
 
 def named(parts):
@@ -84,6 +115,7 @@ for menu in "Media", "Add Media":
     click(f'menuitem "{menu}"')
 answer = click('menuitem "Add Color Clip…"')
 expect("the dialog is open", windows, lambda got: "Color Clip Dialog" in got)
+expect("take_screenshot shows the dialog as it is on the screen", lambda: likeness_of("Color Clip Dialog"), lambda got: got > 0.999)
 expect("the answer tells about the dialog and its buttons", lambda: answer.split("dialog:")[1].split("messages:")[0],
        lambda got: '"Color Clip Dialog"' in got and 'button "OK"' in got and 'button "Cancel"' in got)
 answer = click('button "Create Folder"')
@@ -145,3 +177,9 @@ for clip, name in ('clip "Red" start=536 length=324', "Red"), ('clip "Green" sta
     expect(f"Kdenlive shows {name} as the selected clip", shown_in_stack,
            lambda got: any(label.startswith(name[:3]) for label in got))  # a narrow panel shows "Gree…ects"
     expect("snapshot marks it alone as selected", lambda: [line for line in listed_timeline() if "[selected]" in line], lambda got: got == [clip + " [selected]"])
+
+expect("take_screenshot shows the window as it is on the screen", lambda: likeness_of(windows()[0]), lambda got: got > 0.999)
+for frame in 200, 600:  # in the two fades
+    expect(f"take_screenshot shows frame {frame} as melt renders it", lambda: likeness(rendered("/tmp/colours.kdenlive", frame), screenshot(frame=frame)), lambda got: got == 1)  # five frames later is 0.9999
+expect("the playhead stayed where it was", lambda: call("snapshot").split("\n")[0], lambda got: got.endswith("playhead 300"))
+expect("a frame outside the project is refused", lambda: call("take_screenshot", frame=5000), lambda got: got == "status: failed\nerror: The project has no frame 5000. Its last one is 972.")
