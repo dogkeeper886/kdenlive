@@ -2,7 +2,7 @@
 
 The contract between an AI agent and Kdenlive: each tool, its answer and its errors. It follows Playwright MCP: the agent lists the parts of the window, acts on one by its number, and reads what changed.
 
-Status: `snapshot`, `take_screenshot`, `click`, `type` and `handle_dialog` are built, and `cicd/check-mcp.py` checks them on every push. `cicd/check-agent.sh` lets a fresh Claude Code session use them. The answer has no `revision` yet. The other tools are not built yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
+Status: every tool but `find_pauses` is built, and `cicd/check-mcp.py` checks them on every push. `cicd/check-agent.sh` lets a fresh Claude Code session use them. That session does not cut yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
 
 ## How Kdenlive answers
 
@@ -23,7 +23,7 @@ Answer         result or error, dialog, messages, what changed
 `snapshot` returns text like this:
 
 ```
-project: october.kdenlive, unsaved changes, 60 fps, playhead 21325, revision 7
+project: october.kdenlive, unsaved changes, 60 fps, revision 7, playhead 21325
 - window "october.kdenlive"
   - toolbar "Main Toolbar"
     - button "Save" [ref=e34]
@@ -39,7 +39,7 @@ project: october.kdenlive, unsaved changes, 60 fps, playhead 21325, revision 7
 |---|---|---|
 | Menus, buttons, tabs, fields, dialogs | Qt's accessibility data (`QAccessible`), read from inside | Yes: 279 parts visible, 130 with a name |
 | Timeline: tracks, clips and gaps. Markers, subtitles and compositions are not listed yet | `TimelineItemModel` | Yes: all 120 clips of a real project |
-| Project line at the top | Project, monitor, undo stack | Partly |
+| Project line at the top | Project, monitor, undo history | Yes |
 
 - **A number belongs to one part.** It stays the same while the part, its role and its name stay the same, as in Playwright. A number that is no longer valid gives an error, never a guess. When Kdenlive rebuilds a list, such as the Project Bin after a new folder, its items get new numbers, and the answer shows them.
 - **A name comes from Kdenlive**, as in Playwright, or else from the tooltip. Kdenlive left 28 of the 186 visible parts without one, so this fork adds them in Kdenlive's source, where screen readers find them too. `cicd/check-mcp.py` opens each tab of the window and expects a name on every button and field.
@@ -57,6 +57,8 @@ project: october.kdenlive, unsaved changes, 60 fps, playhead 21325, revision 7
 | `messages` | Messages Kdenlive showed **since this call started** | Playwright "Events" |
 | `changed` | The lines removed and added in the list | Playwright snapshot changes |
 | `revision` | The revision after the call | |
+
+A refused call holds only `status` and `error`, and changes nothing.
 
 Three rules the tests showed to be needed:
 
@@ -91,7 +93,7 @@ While a dialog is open, every tool but `snapshot`, `take_screenshot`, `click`, `
 
 | Tool | Input | Does | Fails when |
 |---|---|---|---|
-| `cut_range` | `from`, `to`, `revision`, `tracks` (default: all) | Removes the range on those tracks and closes the gap, as one undo step | The revision is old, the range is empty or outside the project, or a track in it is locked |
+| `cut_range` | `from`, `to`, `revision`, `tracks` (numbers, default: all) | Removes the range on those tracks and closes the gap, as one undo step | The revision is old, the range is empty or outside the project, or a track in it is locked |
 | `undo` | `revision` | Undoes the last step and names it | There is nothing to undo, or the revision is old |
 
 What the code says about `cut_range`:
@@ -99,9 +101,10 @@ What the code says about `cut_range`:
 - It calls `TimelineFunctions::extractZoneWithUndo`. Kdenlive's own "extract" command uses a marked zone when there is one, so it could cut a different range.
 - `extractZoneWithUndo` **skips a locked track and still reports success**. The picture could then move while the sound stays. The helper checks for locked tracks first.
 - When it fails halfway, the helper undoes the part that was done and adds no undo step.
-- It does not move the markers. `TimelineController::extractZone` shows how.
+- It moves the markers only when every track is cut and the markers are not locked, as Kdenlive's own command does. Subtitles stay where they are, also as in Kdenlive.
+- `to` is the first frame that stays, so a cut from 280 to 340 removes 60 frames.
 
-`undo` uses the project's undo stack (`Core::undoStack`). The window's own list of actions does not hold it.
+`undo` uses the undo history of the window (`MainWindow::m_commandStack`), which follows the open project.
 
 ### Listen
 
@@ -117,15 +120,12 @@ What the code says about `cut_range`:
 cut_range  from=4200 to=4440 revision=7
 
 status:    failed
-error:     Track A1 is locked. Unlock it or leave it out of tracks.
-changed:   nothing
-revision:  7
+error:     Track A1 is locked. Unlock it, or leave it out of tracks.
 ```
 
 ## Not proven yet
 
 - The whole loop in a visible window. The probe ran hidden.
-- Undo through the undo stack. The probe looked for it in the wrong place.
 - File choosers drawn by the desktop. They may not be part of Kdenlive's window, so the helper may not see them.
 - Names in dialogs, and in panels that are closed in the default layout, such as Markers and Media Browser.
 - How well pauses are found in real recordings.

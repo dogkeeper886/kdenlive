@@ -175,12 +175,12 @@ void MainWindow::init()
 {
     // Handle communication with the renderer app
     new RenderServer(this);
-    // Answer AI agents, if the user allows it
-    new AgentServer(this);
     QString defaultProfile = KdenliveSettings::default_profile();
 
     pCore->setCurrentProfile(defaultProfile.isEmpty() ? ProjectManager::getDefaultProjectFormat() : defaultProfile);
     m_commandStack = new QUndoGroup();
+    // Answer AI agents, if the user allows it
+    new AgentServer(this);
 
     // If using a custom profile, make sure the file exists or fallback to default
     QString currentProfilePath = pCore->getCurrentProfile()->path();

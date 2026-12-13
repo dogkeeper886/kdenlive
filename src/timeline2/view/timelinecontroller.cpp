@@ -3510,7 +3510,6 @@ void TimelineController::extractZone(QPoint zone, bool liftOnly)
     if (tracks.isEmpty()) {
         pCore->displayMessage(i18n("Please activate a track for this operation by clicking on its label"), ErrorMessage);
     }
-    bool moveGuides = KdenliveSettings::lockedGuides() == false && (uint)tracks.count() == m_model->m_allTracks.size();
     if (m_zone.isNull()) {
         // Use current timeline position and clip zone length
         zone.setY(pCore->getMonitorPosition() + zone.y() - zone.x());
@@ -3518,6 +3517,14 @@ void TimelineController::extractZone(QPoint zone, bool liftOnly)
     } else {
         zone = m_zone;
     }
+    if (extractZone(tracks, zone, liftOnly) && !liftOnly && !m_zone.isNull()) {
+        setPosition(m_zone.x());
+    }
+}
+
+bool TimelineController::extractZone(const QVector<int> &tracks, QPoint zone, bool liftOnly)
+{
+    bool moveGuides = KdenliveSettings::lockedGuides() == false && (uint)tracks.count() == m_model->m_allTracks.size();
     std::function<bool(void)> undo = []() { return true; };
     std::function<bool(void)> redo = []() { return true; };
     bool res = TimelineFunctions::extractZoneWithUndo(m_model, tracks, zone, liftOnly, -1, {}, undo, redo);
@@ -3535,10 +3542,10 @@ void TimelineController::extractZone(QPoint zone, bool liftOnly)
             }
         }
         pCore->pushUndo(undo, redo, liftOnly ? i18n("Lift zone") : i18n("Extract zone"));
-        if (!liftOnly && !m_zone.isNull()) {
-            setPosition(m_zone.x());
-        }
+    } else {
+        undo();
     }
+    return res;
 }
 
 void TimelineController::extract(int clipId, bool singleSelectionMode)

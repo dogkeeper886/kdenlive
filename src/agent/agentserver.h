@@ -34,6 +34,10 @@ private:
     void type(const QJsonObject &params, const Reply &reply);
     void handleDialog(const QJsonObject &params, const Reply &reply);
     void takeScreenshot(const QJsonObject &params, const Reply &reply);
+    void cutRange(const QJsonObject &params, const Reply &reply);
+    void undo(const QJsonObject &params, const Reply &reply);
+    /** @brief True when the project is still as the agent last saw it, and no dialog is open. If not, this replies with the reason. */
+    bool canEdit(const QJsonObject &params, const Reply &reply);
     /** @brief The part with the number "ref". Replies with the reason and returns nullptr when a user couldn't use it now. */
     QAccessibleInterface *usablePart(const QJsonObject &params, const Reply &reply);
     /** @brief True when a dialog keeps the user out of @p window. Then this replies with the reason. */
@@ -47,6 +51,8 @@ private:
     QStringList state();
     QLocalServer m_server;
     WindowSnapshot m_snapshot;
+    /** @brief Grows with every edit, undo and redo. An agent that names an older one works with old positions. */
+    int m_revision{1};
     /** @brief What Kdenlive told the user since the last call started. */
     QStringList m_messages;
 };

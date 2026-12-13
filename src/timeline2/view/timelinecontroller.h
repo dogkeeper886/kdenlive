@@ -704,6 +704,8 @@ public:
      *  @param lift if true, the zone will simply be deleted but clips won't be moved
      */
     void extractZone(QPoint zone, bool liftOnly = false);
+    /** @brief Same for these tracks and exactly this zone, as one undo step. On failure nothing changes and this returns false */
+    bool extractZone(const QVector<int> &tracks, QPoint zone, bool liftOnly);
     /** @brief Insert clip monitor into timeline
      *  @returns the zone end position or -1 on fail
      */

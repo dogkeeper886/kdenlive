@@ -29,6 +29,7 @@
 #include <QPushButton>
 #include <QQuickItem>
 #include <QTimer>
+#include <QUndoGroup>
 #include <QtConcurrentRun>
 #include <QWindow>
 
@@ -37,16 +38,17 @@ Q_GUI_EXPORT void qt_handleMouseEvent(QWindow *window, const QPointF &local, con
                                       QEvent::Type type, Qt::KeyboardModifiers mods, int timestamp);
 
 namespace {
-QString projectLine()
+QString projectLine(int revision)
 {
     KdenliveDoc *doc = pCore->currentDoc();
     if (!doc) {
         return QStringLiteral("project: none open");
     }
     const QString name = doc->url().isEmpty() ? QStringLiteral("not saved yet") : doc->url().fileName();
-    return QStringLiteral("project: %1, %2, %3 fps, playhead %4")
+    return QStringLiteral("project: %1, %2, %3 fps, revision %4, playhead %5")
         .arg(name, doc->isModified() ? QStringLiteral("unsaved changes") : QStringLiteral("no unsaved changes"))
         .arg(pCore->getCurrentFps())
+        .arg(revision)
         .arg(pCore->getMonitorPosition());
 }
 
@@ -165,6 +167,8 @@ AgentServer::AgentServer(QObject *parent)
         }
     });
     connect(pCore.get(), &Core::displayBinMessage, this, [this](const QString &message) { m_messages << message; });
+    connect(pCore->window()->m_commandStack, &QUndoGroup::indexChanged, this, [this]() { m_revision++; });
+    connect(pCore->window()->m_commandStack, &QUndoGroup::activeStackChanged, this, [this]() { m_revision++; });
     applySetting();
 }
 
@@ -234,6 +238,10 @@ void AgentServer::answer(const QByteArray &line, const Reply &reply)
         type(params, sendResult);
     } else if (method == QLatin1String("handle_dialog")) {
         handleDialog(params, sendResult);
+    } else if (method == QLatin1String("cut_range")) {
+        cutRange(params, sendResult);
+    } else if (method == QLatin1String("undo")) {
+        undo(params, sendResult);
     } else {
         send(rpcError(-32601, QStringLiteral("Unknown method: %1").arg(method)));
     }
@@ -406,6 +414,74 @@ void AgentServer::handleDialog(const QJsonObject &params, const Reply &reply)
     reply(failed(QStringLiteral("The dialog %1 has no button \"%2\". It has %3.").arg(nameOfDialog(open), wanted, names.join(QLatin1String(", ")))));
 }
 
+bool AgentServer::canEdit(const QJsonObject &params, const Reply &reply)
+{
+    const int revision = params.value(QLatin1String("revision")).toInt();
+    if (blockedByDialog(pCore->window(), reply)) {
+        return false;
+    }
+    if (revision != m_revision) {
+        reply(failed(QStringLiteral("The project changed after revision %1. Take a new snapshot, since positions may have moved.").arg(revision)));
+        return false;
+    }
+    return true;
+}
+
+void AgentServer::cutRange(const QJsonObject &params, const Reply &reply)
+{
+    TimelineWidget *timeline = pCore->window()->getCurrentTimeline();
+    if (!timeline || !canEdit(params, reply)) {
+        return;
+    }
+    const auto model = timeline->model();
+    const int from = params.value(QLatin1String("from")).toInt(-1);
+    const int to = params.value(QLatin1String("to")).toInt(-1);
+    if (from < 0 || to <= from || to > model->duration()) {
+        reply(failed(QStringLiteral("The project goes from 0 to %1, and a range must end after it starts.").arg(model->duration())));
+        return;
+    }
+    QVector<int> tracks;
+    const QJsonArray chosen = params.value(QLatin1String("tracks")).toArray();
+    for (const QJsonValue &ref : chosen) {
+        const int track = m_snapshot.timelineItem(ref.toString());
+        if (!model->isTrack(track)) {
+            reply(failed(QStringLiteral("No track has the number %1.").arg(ref.toString())));
+            return;
+        }
+        tracks << track;
+    }
+    for (int i = 0; chosen.isEmpty() && i < model->getTracksCount(); i++) {
+        tracks << model->getTrackIndexFromPosition(i);
+    }
+    for (int track : std::as_const(tracks)) {
+        if (model->trackIsLocked(track)) { // Kdenlive would skip it without a word, and it would no longer fit the others
+            reply(failed(QStringLiteral("Track %1 is locked. Unlock it, or leave it out of tracks.").arg(model->getTrackFullName(track))));
+            return;
+        }
+    }
+    const QStringList before = state();
+    const bool isEnd = to == model->duration(); // Nothing follows that could close the gap
+    if (timeline->controller()->extractZone(tracks, QPoint(from, to), isEnd)) {
+        replyWhenStill(before, {}, 12, reply);
+    } else {
+        reply(failed(QStringLiteral("Kdenlive could not cut this range, and left the project as it was.")));
+    }
+}
+
+void AgentServer::undo(const QJsonObject &params, const Reply &reply)
+{
+    QUndoGroup *history = pCore->window()->m_commandStack;
+    if (!canEdit(params, reply)) {
+        return;
+    }
+    if (!history->canUndo()) {
+        reply(failed(QStringLiteral("There is nothing to undo.")));
+        return;
+    }
+    m_messages << QStringLiteral("Undone: %1").arg(history->undoText());
+    act([history]() { history->undo(); }, reply);
+}
+
 QStringList AgentServer::dialog()
 {
     QStringList lines;
@@ -443,7 +519,7 @@ void AgentServer::press(QAccessibleInterface *part, const Reply &reply)
 
 QStringList AgentServer::state()
 {
-    return QStringList(projectLine()) + m_snapshot.lines();
+    return QStringList(projectLine(m_revision)) + m_snapshot.lines();
 }
 
 void AgentServer::act(const std::function<void()> &action, const Reply &reply)
@@ -466,6 +542,7 @@ void AgentServer::replyWhenStill(const QStringList &before, const QStringList &l
         reply({{QStringLiteral("status"), QStringLiteral("completed")},
                {QStringLiteral("dialog"), QJsonArray::fromStringList(dialog())},
                {QStringLiteral("messages"), QJsonArray::fromStringList(m_messages)},
-               {QStringLiteral("changed"), QJsonArray::fromStringList(changed)}});
+               {QStringLiteral("changed"), QJsonArray::fromStringList(changed)},
+               {QStringLiteral("revision"), m_revision}});
     });
 }

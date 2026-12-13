@@ -11,6 +11,7 @@ import json
 import os
 import re
 import subprocess
+import xml.etree.ElementTree as xml
 
 from window import LOGS, app, around, clips_in_bin, enabled, expect, field, in_bin, likeness, nameless, parts, picture, press, project_with_names, shown_in_stack, start, whole_window, windows
 
@@ -40,10 +41,15 @@ def listed(part):
     return found
 
 
+def ref(part, inside=""):
+    """The number of this part in a new snapshot."""
+    return re.search(r"\[ref=(e\d+)\]", next(path for path in listed(part) if inside in " ".join(path))[-1]).group(1)
+
+
 def use(tool, part, **arguments):
     """Call a tool on this part by its number in a new snapshot, and return the answer."""
     expect(f"snapshot lists {part}", lambda: listed(part) or call("snapshot"), lambda got: isinstance(got, list))
-    return call(tool, ref=re.search(r"\[ref=(e\d+)\]", listed(part)[0][-1]).group(1), **arguments)
+    return call(tool, ref=ref(part), **arguments)
 
 
 def click(part):
@@ -174,3 +180,64 @@ for frame in 200, 600:  # in the two fades
     expect(f"take_screenshot shows frame {frame} as melt renders it", lambda: likeness(rendered(project, frame), screenshot(frame=frame)), lambda got: got == 1)  # five frames later is 0.9999
 expect("the playhead stayed where it was", lambda: call("snapshot").split("\n")[0], lambda got: got.endswith("playhead 300"))
 expect("a frame outside the project is refused", lambda: call("take_screenshot", frame=5000), lambda got: got == "status: failed\nerror: The project has no frame 5000. Its last one is 972.")
+
+
+def saved_clips():
+    """The start and length of each clip, track by track from the top, in the project file that Kdenlive saves."""
+    if enabled("Save")["Save"]:
+        press("push button", "Save")
+    expect("the project is saved", lambda: enabled("Save"), lambda got: got == {"Save": False})
+    tree, tracks = xml.parse(project), []
+    playlists = {playlist.get("id"): playlist for playlist in tree.iter("playlist")}
+    for track in [tractor for tractor in tree.iter("tractor") if tractor.find("track").get("producer") in playlists]:
+        tracks.insert(0, [])
+        for playlist in track.findall("track"):
+            position = 0
+            for item in playlists[playlist.get("producer")]:
+                start, end = (frames(item.get(key)) if item.get(key) else None for key in ("in", "out"))
+                length = frames(item.get("length")) if item.tag == "blank" else end - start + 1 if item.tag == "entry" else 0
+                tracks[0] += [(position, length)] if item.tag == "entry" else []
+                position += length
+        tracks[0].sort()
+    return tracks
+
+
+def frames(time):
+    hours, minutes, seconds = time.split(":")
+    return round((int(hours) * 3600 + int(minutes) * 60 + float(seconds)) * 25)
+
+
+def revision(answer):
+    return int(re.findall(r"revision:? (\d+)", answer)[-1])
+
+
+def cut_range(start, end, revision, **arguments):
+    return call("cut_range", **{"from": start, "to": end, "revision": revision}, **arguments)
+
+
+whole = [[(536, 324), (536, 437)], [(127, 137), (127, 337), (364, 100)], [], []]
+cut = [[(476, 324), (476, 437)], [(127, 137), (127, 153), (280, 124), (304, 100)], [], []]
+expect("undo with nothing to undo is refused", lambda: call("undo", revision=revision(call("snapshot"))), lambda got: got == "status: failed\nerror: There is nothing to undo.")
+first = revision(call("snapshot"))
+answer = cut_range(280, 340, first)
+press("push button", "Save")
+press("push button", "OK")  # The test project is of an older version, and Kdenlive says that it keeps a copy of it
+expect("cut_range removes the range on every track and closes the gap", saved_clips, lambda got: got == cut)
+expect("the answer says what the cut changed", lambda: answer, lambda got: got.startswith("status: completed\n") and "+ gap start=0 length=476" in got and revision(got) > first)
+
+answer = cut_range(280, 340, first)
+expect("a cut that an older snapshot asks for is refused", lambda: answer,
+       lambda got: got == f"status: failed\nerror: The project changed after revision {first}. Take a new snapshot, since positions may have moved.")
+for start, end in (340, 280), (800, 5000), (-1, 10):
+    answer = cut_range(start, end, revision(call("snapshot")))
+    expect(f"cutting {start} to {end} is refused", lambda: answer, lambda got: got == "status: failed\nerror: The project goes from 0 to 913, and a range must end after it starts.")
+answer = call("undo", revision=revision(call("snapshot")))
+expect("undo brings back what was cut", saved_clips, lambda got: got == whole)
+expect("the answer names what it undid", lambda: answer, lambda got: re.match(r"status: completed\nmessages:\n  Undone: \d\d:\d\d Extract zone\n", got))
+
+call("click", ref=ref('button "Lock track"', inside='grouping "V1"'))
+answer = cut_range(280, 340, revision(call("snapshot")))
+expect("a cut on a locked track is refused with a clear error", lambda: answer, lambda got: got == "status: failed\nerror: Track V1 is locked. Unlock it, or leave it out of tracks.")
+expect("the refused cut changed nothing", saved_clips, lambda got: got == whole)
+cut_range(280, 340, revision(call("snapshot")), tracks=[ref('track "V2"')])
+expect("cut_range leaves the other tracks alone", saved_clips, lambda got: got == [cut[0]] + whole[1:])

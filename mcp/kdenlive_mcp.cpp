@@ -74,8 +74,11 @@ QJsonObject tool(const char *name, const char *description, const QList<Input> &
     QJsonObject properties;
     QJsonArray required;
     for (const Input &input : inputs) {
-        properties.insert(QLatin1String(input.name), QJsonObject{{QStringLiteral("type"), QLatin1String(input.type)},
-                                                                 {QStringLiteral("description"), QLatin1String(input.description)}});
+        QJsonObject property{{QStringLiteral("type"), QLatin1String(input.type)}, {QStringLiteral("description"), QLatin1String(input.description)}};
+        if (input.type == QLatin1String("array")) {
+            property.insert(QStringLiteral("items"), QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}});
+        }
+        properties.insert(QLatin1String(input.name), property);
         if (input.required) {
             required.append(QLatin1String(input.name));
         }
@@ -106,6 +109,14 @@ const QJsonArray tools{
           {"submit", "boolean", "Press Enter after it", optional}}),
     tool("handle_dialog", "Press a button of the open dialog. Until the dialog is closed, the window behind it takes no clicks.",
          {{"button", "string", "Text of the button, such as OK, or its number"}}),
+    tool("cut_range",
+         "Remove a range from the timeline and close the gap, as one undo step. Everything after it moves to the left, so cut several ranges from the last "
+         "to the first.",
+         {{"from", "integer", "First frame to remove"},
+          {"to", "integer", "First frame to keep again"},
+          {"revision", "integer", "Revision of the project, from the last snapshot or answer"},
+          {"tracks", "array", "Numbers of the tracks to cut, such as e43. Without it, all tracks are cut and stay in sync", optional}}),
+    tool("undo", "Undo the last edit. The answer names it.", {{"revision", "integer", "Revision of the project, from the last snapshot or answer"}}),
 };
 
 /** @brief Writes Kdenlive's answer as text, one section after the other. See mcp/ACTIONS.md. */
@@ -127,6 +138,9 @@ QString text(const QJsonObject &answer)
         for (const QJsonValue &line : lines) {
             text += QStringLiteral("\n  ") + line.toString();
         }
+    }
+    if (answer.contains(QLatin1String("revision"))) {
+        text += QStringLiteral("\nrevision: %1").arg(answer.value(QLatin1String("revision")).toInt());
     }
     return text;
 }
