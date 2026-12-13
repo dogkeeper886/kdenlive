@@ -7,8 +7,10 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 if [ ! -e /.dockerenv ]; then
-  exec docker run --rm --init --cpus="${CPUS:-4}" --user "$(id -u):$(id -g)" \
-    -v /etc/passwd:/etc/passwd:ro -v "$PWD:/src:ro" -v "${KDENLIVE_CI:-$HOME/kdenlive-ci}:/kdenlive" -w /src kdenlive-builder cicd/on-desktop.sh "$1"
+  built=${KDENLIVE_CI:-$HOME/kdenlive-ci}
+  # A build made outside a container looks for its parts at the path it was built with, so that path exists too
+  exec docker run --rm --init --cpus="${CPUS:-4}" --user "$(id -u):$(id -g)" -e AGENT_SECONDS \
+    -v /etc/passwd:/etc/passwd:ro -v "$PWD:/src:ro" -v "$built:/kdenlive" -v "$built:$built" -w /src kdenlive-builder cicd/on-desktop.sh "$1"
 fi
 
 export CHECK=cicd/$1.py LOGS=/kdenlive/logs/$1

@@ -12,7 +12,7 @@ import os
 import re
 import subprocess
 
-from window import LOGS, app, around, clips_in_bin, enabled, expect, field, in_bin, likeness, nameless, parts, picture, press, start, whole_window, windows
+from window import LOGS, app, around, clips_in_bin, enabled, expect, field, in_bin, likeness, nameless, parts, picture, press, project_with_names, shown_in_stack, start, whole_window, windows
 
 mcp = subprocess.Popen(["/kdenlive/prefix/bin/kdenlive_mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
@@ -139,11 +139,7 @@ use("type", 'spinbox "Position"', text="00:00:02:00", submit=True)
 expect("type with Enter moves the playhead", lambda: (field("spin button", "Position"), call("snapshot").split("\n")[0]),
        lambda got: got[0] == "00:00:02:00" and got[1].endswith("playhead 50"))
 
-# The same project, with a name for each colour. The numbers are those of the playlists in the project file.
-project = open("/tmp/test-mix.kdenlive").read()
-for clip, name in ("2", "Green"), ("3", "Red"), ("4", "White"):
-    project = re.sub(f'>Color Clip<((?:(?!</producer>).)*"kdenlive:id">{clip}<)', rf'>{name}<\1', project, flags=re.S)
-open("/tmp/colours.kdenlive", "w").write(project)
+# The numbers are those of the playlists in the project file
 timeline = '''\
 timeline
 track "V2" video
@@ -164,22 +160,17 @@ def listed_timeline():
     return [re.sub(r" \[ref=e\d+\]", "", line.strip()[2:]) for line in lines[next(i for i, line in enumerate(lines) if line == "- timeline"):]]
 
 
-def shown_in_stack():
-    """The labels of the panel that shows the effects of the selected clip."""
-    return [n.name for n in parts("label", inside=parts("filler", "Effect/Composition Stack")[0]) if n.name]
-
-
-start("/tmp/colours.kdenlive", settings="[misc]\nagentControl=true\n")
-expect("the project opens", windows, lambda got: got == ["colours / DV/DVD PAL — Kdenlive"], 60)
+project = project_with_names("Green", "Red", "White")
+start(project, settings="[misc]\nagentControl=true\n")
+expect("the project opens", windows, lambda got: got == ["names / DV/DVD PAL — Kdenlive"], 60)
 expect("snapshot lists every track, clip and gap", lambda: "\n".join(listed_timeline()), lambda got: got == timeline)
 for clip, name in ('clip "Red" start=536 length=324', "Red"), ('clip "Green" start=127 length=137', "Green"):
     answer = click(clip)
-    expect(f"Kdenlive shows {name} as the selected clip", shown_in_stack,
-           lambda got: any(label.startswith(name[:3]) for label in got))  # a narrow panel shows "Gree…ects"
+    expect(f"Kdenlive shows {name} as the selected clip", shown_in_stack, lambda got: any(label.startswith(name[:3]) for label in got))
     expect("snapshot marks it alone as selected", lambda: [line for line in listed_timeline() if "[selected]" in line], lambda got: got == [clip + " [selected]"])
 
 expect("take_screenshot shows the window as it is on the screen", lambda: likeness_of(windows()[0]), lambda got: got > 0.999)
 for frame in 200, 600:  # in the two fades
-    expect(f"take_screenshot shows frame {frame} as melt renders it", lambda: likeness(rendered("/tmp/colours.kdenlive", frame), screenshot(frame=frame)), lambda got: got == 1)  # five frames later is 0.9999
+    expect(f"take_screenshot shows frame {frame} as melt renders it", lambda: likeness(rendered(project, frame), screenshot(frame=frame)), lambda got: got == 1)  # five frames later is 0.9999
 expect("the playhead stayed where it was", lambda: call("snapshot").split("\n")[0], lambda got: got.endswith("playhead 300"))
 expect("a frame outside the project is refused", lambda: call("take_screenshot", frame=5000), lambda got: got == "status: failed\nerror: The project has no frame 5000. Its last one is 972.")

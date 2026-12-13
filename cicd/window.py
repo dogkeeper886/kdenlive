@@ -33,6 +33,15 @@ def start(*arguments, settings=""):
                                 stderr=subprocess.STDOUT, env={**os.environ, "KDENLIVE_LOCAL": local, "QT_LINUX_ACCESSIBILITY_ALWAYS_ON": "1"})
 
 
+def project_with_names(*names):
+    """A copy of the test project that has these names for its green, red and white clip."""
+    project = open("/tmp/test-mix.kdenlive").read()
+    for clip, name in zip("234", names):
+        project = re.sub(f'>Color Clip<((?:(?!</producer>).)*"kdenlive:id">{clip}<)', rf'>{name}<\1', project, flags=re.S)
+    open("/tmp/names.kdenlive", "w").write(project)
+    return "/tmp/names.kdenlive"
+
+
 def app():
     return next(a for a in tree.root.children if a.name == "kdenlive")
 
@@ -82,6 +91,11 @@ def around(part):
 def field(role, name):
     """The text in this field."""
     return next(n.text for n in parts(role, name) if n.showing)
+
+
+def shown_in_stack():
+    """The labels of the panel that shows the effects of the selected clip. A narrow panel shows "Gree…ects"."""
+    return [n.name for n in parts("label", inside=parts("filler", "Effect/Composition Stack")[0]) if n.name]
 
 
 def enabled(*names):

@@ -2,7 +2,7 @@
 
 The contract between an AI agent and Kdenlive: each tool, its answer and its errors. It follows Playwright MCP: the agent lists the parts of the window, acts on one by its number, and reads what changed.
 
-Status: `snapshot`, `take_screenshot`, `click`, `type` and `handle_dialog` are built, and `cicd/check-mcp.py` checks them on every push. The answer has no `revision` yet. The other tools are not built yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
+Status: `snapshot`, `take_screenshot`, `click`, `type` and `handle_dialog` are built, and `cicd/check-mcp.py` checks them on every push. `cicd/check-agent.sh` lets a fresh Claude Code session use them. The answer has no `revision` yet. The other tools are not built yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
 
 ## How Kdenlive answers
 

@@ -63,7 +63,7 @@ Each step ends with a check. CI comes first: each tool gets an expect in `cicd/c
 3. **One thin line through all layers:** `snapshot`, with the project line and the buttons only.
    Check: Claude Code starts `kdenlive_mcp`, names the open project and lists the toolbar. *Passed on 2026-12-12, with Kdenlive hidden.*
 4. **Look and act on the window:** the timeline in `snapshot`, `take_screenshot`, `click`, `type`, `handle_dialog`.
-   Check: the agent reports a refused action and an open dialog correctly, and selects a clip by its number.
+   Check: the agent reports a refused action and an open dialog correctly, and selects a clip by its number. *Passed on 2026-12-13:* a fresh Claude Code session did it with the local build (`cicd/check-agent.sh`), through `claude mcp add --scope user kdenlive -- ~/kdenlive-local/prefix/bin/kdenlive_mcp`.
 5. **Edit:** `cut_range` and `undo`.
    Check: the owner watches a cut and an undo happen in the window, and a cut on a locked track is refused with a clear message.
 6. **Listen:** `find_pauses`.
