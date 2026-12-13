@@ -16,6 +16,7 @@
 #include "timeline2/model/timelineitemmodel.hpp"
 #include "timeline2/view/timelinecontroller.h"
 #include "timeline2/view/timelinewidget.h"
+#include "timelinepicture.h"
 
 #include <QApplication>
 #include <QBuffer>
@@ -63,6 +64,33 @@ QJsonObject rpcError(int code, const QString &message)
 QJsonObject failed(const QString &error)
 {
     return {{QStringLiteral("status"), QStringLiteral("failed")}, {QStringLiteral("error"), error}};
+}
+
+QJsonObject noSuchRange(int duration)
+{
+    return failed(QStringLiteral("The project goes from 0 to %1, and a range must end after it starts.").arg(duration));
+}
+
+/** @brief The answer that holds this picture */
+QJsonObject withPicture(const QImage &image)
+{
+    if (image.isNull()) {
+        return failed(QStringLiteral("Kdenlive could not render the picture."));
+    }
+    const int longest = 1568; // Playwright's limit too: a model gets a larger picture scaled down
+    const bool isLarge = std::max(image.width(), image.height()) > longest;
+    QBuffer png;
+    (isLarge ? image.scaled(longest, longest, Qt::KeepAspectRatio, Qt::SmoothTransformation) : image).save(&png, "PNG");
+    return {{QStringLiteral("status"), QStringLiteral("completed")}, {QStringLiteral("picture"), QString::fromLatin1(png.data().toBase64())}};
+}
+
+/** @brief A copy of the project to render, so the playhead stays where it is. The rendered previews are left out of it. */
+QByteArray projectCopy(TimelineWidget *timeline)
+{
+    timeline->model()->updatePreviewConnection(false);
+    const QByteArray project = timeline->model()->sceneList(QString()).toUtf8();
+    timeline->model()->updatePreviewConnection(true);
+    return project;
 }
 
 QJsonObject noSuchPart(const QString &ref)
@@ -266,6 +294,8 @@ void AgentServer::answer(const QByteArray &line, const Reply &reply)
         snapshot(params, sendResult);
     } else if (method == QLatin1String("take_screenshot")) {
         takeScreenshot(params, sendResult);
+    } else if (method == QLatin1String("watch")) {
+        watch(params, sendResult);
     } else if (method == QLatin1String("click")) {
         click(params, sendResult);
     } else if (method == QLatin1String("type")) {
@@ -302,19 +332,8 @@ void AgentServer::snapshot(const QJsonObject &params, const Reply &reply)
 
 void AgentServer::takeScreenshot(const QJsonObject &params, const Reply &reply)
 {
-    const auto send = [reply](const QImage &image) {
-        if (image.isNull()) {
-            reply(failed(QStringLiteral("Kdenlive could not render the picture.")));
-            return;
-        }
-        const int longest = 1568; // Playwright's limit too: a model gets a larger picture scaled down
-        const bool isLarge = std::max(image.width(), image.height()) > longest;
-        QBuffer png;
-        (isLarge ? image.scaled(longest, longest, Qt::KeepAspectRatio, Qt::SmoothTransformation) : image).save(&png, "PNG");
-        reply({{QStringLiteral("status"), QStringLiteral("completed")}, {QStringLiteral("picture"), QString::fromLatin1(png.data().toBase64())}});
-    };
     if (!params.contains(QLatin1String("frame"))) {
-        send(pictureOfWindow());
+        reply(withPicture(pictureOfWindow()));
         return;
     }
     const int frame = params.value(QLatin1String("frame")).toInt(-1);
@@ -324,15 +343,79 @@ void AgentServer::takeScreenshot(const QJsonObject &params, const Reply &reply)
         reply(failed(QStringLiteral("The project has no frame %1. Its last one is %2.").arg(frame).arg(last)));
         return;
     }
-    // A copy of the project is rendered, so the playhead stays where it is. The rendered previews are left out of it
-    timeline->model()->updatePreviewConnection(false);
-    const QByteArray project = timeline->model()->sceneList(QString()).toUtf8();
-    timeline->model()->updatePreviewConnection(true);
-    QtConcurrent::run([project, frame]() {
+    QtConcurrent::run([project = projectCopy(timeline), frame]() {
         Mlt::Producer producer(pCore->getProjectProfile(), "xml-string", project.constData());
         const QSize size = pCore->getCurrentFrameSize();
         return producer.is_valid() ? KThumb::getFrame(producer, frame, size.width(), size.height(), pCore->getCurrentFrameDisplaySize().width()) : QImage();
-    }).then(this, send);
+    }).then(this, [reply](const QImage &image) { reply(withPicture(image)); });
+}
+
+void AgentServer::watch(const QJsonObject &params, const Reply &reply)
+{
+    TimelineWidget *timeline = pCore->window()->getCurrentTimeline();
+    const int duration = timeline ? timeline->model()->duration() : 0;
+    const int from = params.value(QLatin1String("from")).toInt(-1);
+    const int to = params.value(QLatin1String("to")).toInt(-1);
+    if (from < 0 || to <= from || to > duration) {
+        reply(noSuchRange(duration));
+        return;
+    }
+    const auto model = timeline->model();
+    QMap<int, QString> cuts; // What starts or ends at each of them
+    for (const bool isStart : {true, false}) {
+        for (int i = 0; i < model->getTracksCount(); i++) {
+            const auto clips = model->getItemsInRange(model->getTrackIndexFromPosition(i), from, to, false);
+            for (int clip : clips) {
+                const int cut = isStart ? model->getClipPosition(clip) : model->getItemEnd(clip);
+                if (cut > from && cut < to && !cuts.contains(cut)) {
+                    cuts.insert(cut, QStringLiteral(" %1 \"%2\"").arg(isStart ? QStringLiteral("starts") : QStringLiteral("ends"), model->getClipName(clip)));
+                }
+            }
+        }
+    }
+    // Both ends of the range, both sides of each cut, and the rest where the widest gaps are
+    const int most = 12;
+    QMap<int, QString> frames{{from, QString()}, {to - 1, cuts.value(to - 1)}};
+    QJsonArray messages;
+    if (2 * cuts.size() + 2 > most) {
+        messages << QStringLiteral("This range has %1 cuts. Watch a shorter one to see both sides of each.").arg(cuts.size());
+    } else {
+        for (auto cut = cuts.cbegin(); cut != cuts.cend(); ++cut) {
+            frames.insert(cut.key(), cut.value());
+            if (!frames.contains(cut.key() - 1)) {
+                frames.insert(cut.key() - 1, QString());
+            }
+        }
+    }
+    while (frames.size() < most) {
+        int before = from;
+        int widest = 0;
+        for (auto frame = frames.cbegin(); std::next(frame) != frames.cend(); ++frame) {
+            const int gap = std::next(frame).key() - frame.key();
+            if (gap > widest) {
+                widest = gap;
+                before = frame.key();
+            }
+        }
+        if (widest < 2) {
+            break; // Every frame of the range is shown
+        }
+        frames.insert(before + widest / 2, cuts.value(before + widest / 2));
+    }
+    QJsonArray lines;
+    for (auto frame = frames.cbegin(); frame != frames.cend(); ++frame) {
+        lines.append(QString(QString::number(frame.key()) + frame.value()));
+    }
+    QtConcurrent::run(pictureOfRange, projectCopy(timeline), from, to, frames.keys(), cuts.keys())
+        .then(this, [reply, messages, lines, revision = m_revision](const QImage &image) {
+            QJsonObject answer = withPicture(image);
+            if (!messages.isEmpty()) {
+                answer.insert(QStringLiteral("messages"), messages);
+            }
+            answer.insert(QStringLiteral("frames"), lines);
+            answer.insert(QStringLiteral("revision"), revision);
+            reply(answer);
+        });
 }
 
 bool AgentServer::blockedByDialog(const QWidget *window, const Reply &reply)
@@ -513,7 +596,7 @@ void AgentServer::cutRange(const QJsonObject &params, const Reply &reply)
     const int from = params.value(QLatin1String("from")).toInt(-1);
     const int to = params.value(QLatin1String("to")).toInt(-1);
     if (from < 0 || to <= from || to > model->duration()) {
-        reply(failed(QStringLiteral("The project goes from 0 to %1, and a range must end after it starts.").arg(model->duration())));
+        reply(noSuchRange(model->duration()));
         return;
     }
     QVector<int> tracks;

@@ -65,6 +65,37 @@ def screenshot(**arguments):
     return "/tmp/screenshot.png"
 
 
+def watch(start, end):
+    """Let the tool watch a range. Returns its text and the path of its picture."""
+    reply = ask("tools/call", name="watch", arguments={"from": start, "to": end})
+    if "result" not in reply or len(reply["result"]["content"]) != 2:
+        raise ValueError(reply)
+    words, image = reply["result"]["content"]
+    open("/tmp/watched.png", "wb").write(base64.b64decode(image["data"]))
+    return words["text"], "/tmp/watched.png"
+
+
+def shown_frames(words):
+    """The frames in the picture, in order: their numbers, and the clip that starts there."""
+    return [(int(number), clip) for number, clip in re.findall(r'^  (\d+)(?: starts "(.*)")?$', words, re.M)]
+
+
+def cells(image, count):
+    """Cut the frames out of the picture: four in a row, 392 pixels wide, with the number in the top left corner."""
+    for index in range(count):
+        cell = f"/tmp/cell-{index}.png"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", image, "-vf", f"crop=392:180:{index % 4 * 392}:{index // 4 * 220 + 40}", cell], check=True)
+        yield cell
+
+
+def loud_parts(image, start, end):
+    """The frames where the drawing of the sound, in the lowest 160 pixels, is higher than a third."""
+    pixels = subprocess.run(["ffmpeg", "-v", "error", "-i", image, "-vf", "crop=iw:160:0:ih-160,extractplanes=g", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    width = len(pixels) // 160
+    row = pixels[106 * width:107 * width]
+    return [start + x * (end - start) / width for x in range(width) if row[x] > 120]
+
+
 def likeness_of(name):
     """How much this window in the tool's picture is like the same window on the screen. The tool leaves the title bars out."""
     window, main = (next(w for w in app().children if w.name.endswith(end)) for end in (name, "— Kdenlive"))
@@ -75,13 +106,13 @@ def likeness_of(name):
     return likeness("/tmp/on-screen.png", "/tmp/in-picture.png")
 
 
-def rendered(project, frame):
+def rendered(project, frame, size="768:576"):
     """This frame of the project file, rendered by MLT without Kdenlive."""
     libraries = {**os.environ, "LD_LIBRARY_PATH": "/kdenlive/prefix/lib64:/kdenlive/prefix/lib", "QT_QPA_PLATFORM": "offscreen"}
     subprocess.run(["/kdenlive/prefix/bin/melt", project, f"in={frame}", f"out={frame}", "-consumer", "avformat:/tmp/melt.png", "vcodec=png", "f=image2", "real_time=-1"],
                    env=libraries, capture_output=True, check=True)
     # The pixels of this DV project are not square, and a picture's are
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "/tmp/melt.png", "-vf", "scale=768:576,setsar=1", "/tmp/rendered.png"], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "/tmp/melt.png", "-vf", f"scale={size},setsar=1", "/tmp/rendered.png"], check=True)
     return "/tmp/rendered.png"
 
 
@@ -288,3 +319,53 @@ expect("the saved project has these clips", lambda: saved_clips("/tmp/job.kdenli
 start("/tmp/job.kdenlive", settings="[misc]\nagentControl=true\n")
 expect("the project opens again with the same clips", lambda: len(listed('clip "recording.avi"')), lambda got: got == 2 * len(clips), 60)
 expect("no dialog is open", windows, lambda got: got == ["job / HD 1080p 25 fps — Kdenlive"])
+
+# The way the owner records: one recording per screen, and quiet while reading the notes. The second one ends soon after
+# the last word, so the 15 frames to leave after it reach into the third one.
+recordings = {"terminal.avi": ("smptehdbars", "between(t,1.6,4)"), "grafana.avi": ("testsrc", "between(t,1.5,5.6)"), "dashboard.avi": ("testsrc2", "between(t,2,4.8)")}
+for name, (screen, voice) in recordings.items():
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"{screen}=s=hd1080:r=25:d=6", "-f", "lavfi", "-i", f"anoisesrc=a=0.1:d=6:seed=1,volume='{voice}':eval=frame:precision=double",
+                    "-vf", "scale=out_color_matrix=bt709", "-c:v", "utvideo", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-c:a", "pcm_s16le", "/tmp/" + name], check=True)
+start("--no-welcome", settings="[misc]\nagentControl=true\n")
+expect("an empty project opens for three recordings", windows, lambda got: got == ["Untitled / HD 1080p 25 fps — Kdenlive"], 60)
+for name in recordings:
+    click('buttonmenu "Add Clip or Folder…"')
+    use("type", 'combobox "Name:"', text="/tmp/" + name)
+    call("handle_dialog", button="OK")
+    expect(f"{name} is in the Project Bin", in_bin, lambda got: name in got, 60)
+    click(f'treeitem "{name}"')
+    click('button "Insert Clip Zone in Timeline"')
+
+
+def in_timeline():
+    """The clips of the first video track, as snapshot lists them."""
+    return [(name, int(start), int(length)) for name, start, length in re.findall(r'clip "(\w+.avi)" start=(\d+) length=(\d+)', call("snapshot").split('track "A1"')[0])]
+
+
+expect("the three recordings follow each other", in_timeline, lambda got: got == [("terminal.avi", 0, 150), ("grafana.avi", 150, 150), ("dashboard.avi", 300, 150)])
+quiet = pauses(use("find_pauses", 'track "A1"'))
+expect("find_pauses finds the pauses that run from one recording into the next", lambda: quiet,
+       lambda got: len(got) == 4 and all(abs(a - b) <= 2 for found, real in zip(got, [(0, 40), (100, 187), (290, 350), (420, 450)]) for a, b in zip(found, real)))
+begin, end = quiet[2][0] + 15, quiet[2][1] - 9
+cut_range(begin, end, revision(call("snapshot")))
+click('button "Save"')
+use("type", 'editabletext "File name:"', text="/tmp/three.kdenlive")
+call("handle_dialog", button="Save")
+expect("the three recordings are saved", windows, lambda got: got == ["three / HD 1080p 25 fps — Kdenlive"])
+words, image = watch(250, 350)
+shown = shown_frames(words)
+expect("watch shows both sides of each cut, so the scrap of the dashboard is seen", lambda: shown,
+       lambda got: len(got) == 12 and {(299, ""), (300, "dashboard.avi"), (begin - 1, ""), (begin, "dashboard.avi")} <= set(got))
+for (number, _), cell in zip(shown, cells(image, len(shown))):
+    melted = rendered("/tmp/three.kdenlive", number, "392:220:flags=area,crop=392:180:0:40")
+    expect(f"watch shows frame {number} as melt renders it", lambda: likeness(melted, cell), lambda got: got > 0.99)  # the next frame is 0.989
+loud = loud_parts(image, 250, 350)
+expect("the drawing of the sound is high while the voice speaks, and low in the pause", lambda: (min(loud), max(f for f in loud if f < 300), min(f for f in loud if f > 300)),
+       lambda got: got[0] < 251 and abs(got[1] - 290) <= 2 and abs(got[2] - (begin + 9)) <= 2)
+call("undo", revision=revision(call("snapshot")))
+cut_range(300, end, revision(call("snapshot")))
+expect("after undo and a cut at the edge of the recording, the scrap is gone", lambda: [cut for cut in shown_frames(watch(250, 350)[0]) if cut[1]], lambda got: got == [(300, "dashboard.avi")])
+call("click", ref=ref('button "Mute"', inside='grouping "A1"'))
+expect("watch draws the sound of the finished video, so a muted track is silent", lambda: loud_parts(watch(250, 350)[1], 250, 350), lambda got: got == [])
+expect("watch refuses a range outside the project", lambda: call("watch", **{"from": 300, "to": 5000}), lambda got: got.startswith("status: failed\nerror: The project goes from 0 to "))
+expect("watch shows every frame of a range with fewer than 12", lambda: shown_frames(watch(298, 302)[0]), lambda got: got == [(298, ""), (299, ""), (300, "dashboard.avi"), (301, "")])

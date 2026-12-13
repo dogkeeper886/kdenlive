@@ -26,7 +26,7 @@
 namespace {
 const QString modernVersion = QStringLiteral("2026-07-28");
 const QStringList olderVersions = {QStringLiteral("2025-11-25"), QStringLiteral("2025-06-18"), QStringLiteral("2025-03-26"), QStringLiteral("2024-11-05")};
-const int answerTimeout = 30000;
+const int answerTimeout = 120000; // watch needs 35 seconds for a video of 11 minutes
 
 const QString instructions =
     QStringLiteral("Controls the Kdenlive video editor that is open on this computer. Call snapshot first: it lists the visible parts of the window, "
@@ -105,6 +105,11 @@ const QJsonArray tools{
     tool("take_screenshot",
          "Take a picture of the Kdenlive window, or of one frame of the video. To act, use snapshot: it lists the numbers of the parts.",
          {{"frame", "integer", "Frame of the timeline to show instead of the window. The playhead stays where it is", optional}}, readOnly),
+    tool("watch",
+         "Watch a range of the finished video as one picture: up to 12 frames with their numbers, and below them the loudness of the sound from -60 to 0 dB. "
+         "A red line and a red number mark each place where a clip starts or ends. Watch the second before and after a cut to see whether the picture jumps, "
+         "a scrap of a clip is left, or a word is cut off.",
+         {{"from", "integer", "First frame of the range"}, {"to", "integer", "Frame after the last one"}}, readOnly),
     tool("click", "Click a part of the window with the mouse: press a button, open a menu or a tab, select an item. The answer says what changed.",
          {{"ref", "string", "Number of the part, such as e34, from the last snapshot or answer"}}),
     tool("type", "Replace the text of a field. A field such as a time may need Enter before Kdenlive uses the new text.",
@@ -115,7 +120,8 @@ const QJsonArray tools{
          {{"button", "string", "Text of the button, such as OK, or its number"}}),
     tool("find_pauses",
          "Listen to a track or a clip and list the pauses in it: where nobody speaks for a while. Short noises such as a click don't end a pause. It changes "
-         "nothing. To cut a pause and keep the speech natural, leave about 0.6 seconds of it after the last word and 0.35 seconds before the next one.",
+         "nothing. To cut a pause and keep the speech natural, leave about 0.6 seconds of it after the last word and 0.35 seconds before the next one. When a "
+         "pause runs from one clip into the next, don't leave a few frames of either: start or end the cut at the edge of the clip.",
          {{"ref", "string", "Number of an audio track, or of a clip on one, such as e60"},
           {"min_length", "integer", "Shortest pause to list, in frames. Without it, one second", optional},
           {"threshold", "number", "Sound below this loudness counts as silence, in dB. Without it, -38. The answer tells how loud the sound is", optional}},
@@ -140,7 +146,8 @@ QString text(const QJsonObject &answer)
     if (answer.contains(QLatin1String("error"))) {
         text += QStringLiteral("\nerror: ") + answer.value(QLatin1String("error")).toString();
     }
-    for (const QString &section : {QStringLiteral("dialog"), QStringLiteral("messages"), QStringLiteral("changed"), QStringLiteral("pauses")}) {
+    for (const QString &section : {QStringLiteral("dialog"), QStringLiteral("messages"), QStringLiteral("changed"), QStringLiteral("pauses"),
+                                   QStringLiteral("frames")}) {
         const QJsonArray lines = answer.value(section).toArray();
         if (!answer.contains(section) || (lines.isEmpty() && section == QLatin1String("dialog"))) {
             continue;
@@ -298,7 +305,11 @@ QJsonObject callTool(const QString &name, const QJsonObject &params)
         const QJsonObject picture{{QStringLiteral("type"), QStringLiteral("image")},
                                   {QStringLiteral("data"), answer.value(QLatin1String("picture"))},
                                   {QStringLiteral("mimeType"), QStringLiteral("image/png")}};
-        return result({{QStringLiteral("content"), QJsonArray{picture}}, {QStringLiteral("isError"), false}});
+        QJsonArray content{picture};
+        if (answer.contains(QLatin1String("frames"))) {
+            content.prepend(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")}, {QStringLiteral("text"), text(answer)}});
+        }
+        return result({{QStringLiteral("content"), content}, {QStringLiteral("isError"), false}});
     }
     return toolResult(text(answer), answer.value(QLatin1String("status")) != QLatin1String("completed"));
 }

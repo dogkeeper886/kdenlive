@@ -74,6 +74,9 @@ Three rules the tests showed to be needed:
 |---|---|---|---|
 | `snapshot` | `target` (optional part number) | The list, whole or below one part | See the table above |
 | `take_screenshot` | `frame` (optional position in the timeline) | A picture of the window with its open dialogs and menus, and of nothing else on the screen. With `frame`, a picture of the video there | `QWidget::grab`. A copy of the project renders the frame, so the playhead stays |
+| `watch` | `from`, `to` | One picture of a range of the finished video: up to 12 frames with their numbers, and below them the loudness of the sound from -60 to 0 dB. The text says which clip starts or ends at a frame | A copy of the project renders the frames and the sound, with all effects |
+
+**Why `watch` draws a picture.** A model takes pictures, but no video and no sound. The picture shows both sides of every place where a clip starts or ends, and fills the widest gaps with the remaining frames. Tried on three October 2026 recordings: a cut left 16 frames of the third one, which starts black, so the video flashed black. `snapshot` lists such a scrap as one more clip, and `watch` shows it.
 
 ### Act on the window
 
@@ -85,7 +88,7 @@ Three rules the tests showed to be needed:
 
 **The mouse click is real.** It goes through Qt like the click of a user, with the function Qt's own test library uses, so it also closes an open menu that is in the way. A part that is scrolled out of view is pressed through its accessibility action, because the mouse would hit another part.
 
-While a dialog is open, every tool but `snapshot`, `take_screenshot`, `click`, `type` and `handle_dialog` fails and names the dialog.
+While a dialog is open, every tool but `snapshot`, `take_screenshot`, `watch`, `click`, `type` and `handle_dialog` fails and names the dialog.
 
 **Clips are selected through `TimelineModel::requestAddToSelection`, not with the mouse.** Tried: the mouse missed, the function worked.
 

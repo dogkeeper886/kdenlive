@@ -34,6 +34,8 @@ private:
     void type(const QJsonObject &params, const Reply &reply);
     void handleDialog(const QJsonObject &params, const Reply &reply);
     void takeScreenshot(const QJsonObject &params, const Reply &reply);
+    /** @brief Shows a range of the finished video as one picture: some frames, and the loudness of the sound. */
+    void watch(const QJsonObject &params, const Reply &reply);
     /** @brief Tells kdenlive_mcp which parts of which recordings a track or a clip plays, so it can listen to them. */
     void sound(const QJsonObject &params, const Reply &reply);
     void cutRange(const QJsonObject &params, const Reply &reply);
