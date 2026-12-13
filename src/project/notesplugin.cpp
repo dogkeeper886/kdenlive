@@ -39,6 +39,7 @@ NotesPlugin::NotesPlugin(KDDockWidgets::QtWidgets::DockWidget *tabbedDock, QObje
     m_searchFrame = new QFrame(container);
     QHBoxLayout *l = new QHBoxLayout(m_searchFrame);
     m_searchLine = new QLineEdit(container);
+    m_searchLine->setAccessibleName(i18n("Search…"));
     m_button_next = new QToolButton(container);
     m_button_next->setIcon(QIcon::fromTheme("go-down"));
     m_button_next->setAutoRaise(true);
@@ -56,6 +57,7 @@ NotesPlugin::NotesPlugin(KDDockWidgets::QtWidgets::DockWidget *tabbedDock, QObje
     m_findAction->setShortcutContext(Qt::WidgetWithChildrenShortcut);
 
     m_widget = new NotesWidget();
+    m_widget->setAccessibleName(i18n("Project Notes"));
     lay->addWidget(m_widget);
     container->setLayout(lay);
 

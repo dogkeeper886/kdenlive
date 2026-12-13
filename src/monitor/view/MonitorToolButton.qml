@@ -14,6 +14,7 @@ ToolButton {
     width: parent.width
     height: width
     focusPolicy: Qt.NoFocus
+    Accessible.name: toolTipText
     ToolTip {
         visible: toolButton.hovered
         delay: Application.styleHints.mousePressAndHoldInterval

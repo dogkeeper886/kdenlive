@@ -37,6 +37,8 @@ Rectangle {
     required property int trackTagWidth
     readonly property int resizeInProgress: trimInMouseArea.pressed
     border.width: 1
+    Accessible.role: Accessible.Grouping
+    Accessible.name: trackTag
 
     signal showHeaderMenu()
     signal showTargetMenu(int ix)
@@ -148,6 +150,7 @@ Rectangle {
             }
             ToolButton {
                 id: targetMouse
+                Accessible.name: targetTip.text
                 focusPolicy: Qt.NoFocus
                 visible: trackHeadRoot.isAudio && trackHeadRoot.timeline.clipTargets > 1 && trackHeadRoot.height > (2 * expandButton.height)
                 background: Rectangle {
@@ -162,6 +165,7 @@ Rectangle {
                     trackHeadRoot.showTargetMenu(trackHeadRoot.trackId)
                 }
                 ToolTip {
+                    id: targetTip
                     visible: targetMouse.hovered
                     font: K.UiUtils.smallestReadableFont
                     text: K.Core.actionText("switch_target_stream")
@@ -218,6 +222,7 @@ Rectangle {
 
         ToolButton {
             id: expandButton
+            Accessible.name: expandTip.text
             focusPolicy: Qt.NoFocus
             property int modifier: 0
             icon.name: trackHeadRoot.collapsed ? "go-next" : "go-down"
@@ -258,6 +263,7 @@ Rectangle {
             width: trackHeadRoot.collapsedHeight
             height: trackHeadRoot.collapsedHeight
             ToolTip {
+                id: expandTip
                 visible: expandButton.hovered
                 font: K.UiUtils.smallestReadableFont
                 text: trackLabel.visible? KI18n.i18n("Minimize") : KI18n.i18n("Expand")
@@ -363,6 +369,7 @@ Rectangle {
             spacing: 0
             ToolButton {
                 id: effectButton
+                Accessible.name: effectTip.text
                 focusPolicy: Qt.NoFocus
                 icon.name: "tools-wizard"
                 enabled: trackHeadRoot.effectNames != ''
@@ -375,6 +382,7 @@ Rectangle {
                 width: trackHeadRoot.collapsedHeight
                 height: trackHeadRoot.collapsedHeight
                 ToolTip {
+                    id: effectTip
                     visible: effectButton.hovered
                     font: K.UiUtils.smallestReadableFont
                     text: enabled ? (trackHeadRoot.isStackEnabled ? KI18n.i18n("Disable track effects"): KI18n.i18n("Enable track effects"))
@@ -383,6 +391,7 @@ Rectangle {
             }
             ToolButton {
                 id: muteButton
+                Accessible.name: muteTip.text
                 property int modifier: 0
                 focusPolicy: Qt.NoFocus
                 icon.name: trackHeadRoot.isAudio ? (trackHeadRoot.isDisabled ? "audio-off" : "audio-volume-high")
@@ -407,6 +416,7 @@ Rectangle {
                     }
                 }
                 ToolTip {
+                    id: muteTip
                     visible: muteButton.hovered
                     font: K.UiUtils.smallestReadableFont
                     text: trackHeadRoot.isAudio ? (trackHeadRoot.isDisabled? KI18n.i18n("Unmute") : KI18n.i18n("Mute"))
@@ -416,12 +426,14 @@ Rectangle {
 
             ToolButton {
                 id: lockButton
+                Accessible.name: lockTip.text
                 width: trackHeadRoot.collapsedHeight
                 height: trackHeadRoot.collapsedHeight
                 focusPolicy: Qt.NoFocus
                 icon.name: trackHeadRoot.isLocked ? "lock" : "unlock"
                 onClicked: trackHeadRoot.controller.setTrackLockedState(trackHeadRoot.trackId, !trackHeadRoot.isLocked)
                 ToolTip {
+                    id: lockTip
                     visible: lockButton.hovered
                     font: K.UiUtils.smallestReadableFont
                     text: trackHeadRoot.isLocked ? KI18n.i18n("Unlock track") : KI18n.i18n("Lock track")
@@ -510,6 +522,7 @@ Rectangle {
                 }
                 TextField {
                     id: nameEdit
+                    Accessible.name: placeHolder.text
                     visible: false
                     width: parent.width
                     text: trackHeadRoot.trackName

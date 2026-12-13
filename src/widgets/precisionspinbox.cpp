@@ -12,6 +12,8 @@ PrecisionSpinBox::PrecisionSpinBox(QWidget *parent, double min, double max, int 
     : QAbstractSpinBox(parent)
 {
     QLineEdit *line = new QLineEdit(this);
+    // The name Qt gives a spin box's own editor, so that screen readers see one field, not two
+    line->setObjectName(QStringLiteral("qt_spinbox_lineedit"));
     m_validator.setRange(min, max);
     m_validator.setDecimals(precision);
     m_validator.setNotation(QDoubleValidator::StandardNotation);

@@ -690,6 +690,7 @@ TextBasedEdit::TextBasedEdit(QWidget *parent)
     auto *l = new QVBoxLayout;
     l->setContentsMargins(0, 0, 0, 0);
     m_visualEditor = new VideoTextEdit(this);
+    m_visualEditor->setAccessibleName(i18n("Speech Editor"));
     m_visualEditor->installEventFilter(this);
     l->addWidget(m_visualEditor);
     text_frame->setLayout(l);

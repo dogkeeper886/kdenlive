@@ -145,6 +145,7 @@ void MixerWidget::buildVolumeControls()
 
     m_volumeSpin = new StyledDoubleSpinBox(NEUTRAL_VOLUME, this);
     m_volumeSpin->setRange(-50, 24);
+    m_volumeSpin->setAccessibleName(i18n("Volume"));
     m_volumeSpin->setFrame(true);
     m_volumeSpin->setKeyboardTracking(false);
     m_volumeSpin->setButtonSymbols(QAbstractSpinBox::NoButtons);
@@ -487,6 +488,7 @@ void MixerWidget::setTrackName(const QString &name)
     } else {
         m_trackLabel->setText(QStringLiteral("%1 - %2").arg(m_trackTag, name));
     }
+    setAccessibleName(m_trackLabel->text());
 }
 
 void MixerWidget::setMute(bool mute)

@@ -297,6 +297,9 @@ SubtitleEdit::SubtitleEdit(QWidget *parent)
     buttonMoreOption->setToolTip(i18n("Show more options"));
     buttonMoreOption->setWhatsThis(xi18nc("@info:whatsthis", "Toggles a list to adjust more subtitle settings."));
     buttonDelete->setToolTip(i18n("Delete subtitle"));
+    subLayer->setAccessibleName(i18n("Layer"));
+    subText->setAccessibleName(i18n("Subtitle text"));
+    simpleSubText->setAccessibleName(i18n("Subtitle text"));
     buttonDelete->setWhatsThis(xi18nc("@info:whatsthis", "Deletes the currently selected subtitle (doesn’t work on multiple subtitles)."));
 
     connect(buttonBold, &QToolButton::clicked, this, &SubtitleEdit::slotToggleBold);

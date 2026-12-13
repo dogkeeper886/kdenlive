@@ -37,8 +37,8 @@ def app():
     return next(a for a in tree.root.children if a.name == "kdenlive")
 
 
-def parts(role, name=None, inside=None):
-    return (inside or app()).findChildren(lambda n: n.roleName == role and name in (None, n.name))
+def parts(role=None, name=None, inside=None):
+    return (inside or app()).findChildren(lambda n: role in (None, n.roleName) and name in (None, n.name))
 
 
 def windows():
@@ -51,6 +51,21 @@ def clips_in_bin():
 
 def status_bar():
     return [n.name.strip() for bar in parts("status bar") for n in parts("label", inside=bar) if n.name]
+
+
+def nameless():
+    """The visible buttons and fields that have neither a name nor a tooltip, each with the named parts around it."""
+    kinds = ("push button", "toggle button", "check box", "radio button", "combo box", "spin button", "slider", "text")
+    found = parts(name="")
+    return [(n.roleName, around(n)) for n in found if n.roleName in kinds and n.showing and not n.description]
+
+
+def around(part):
+    """The names of the parts that hold this one, from the inside out."""
+    names = []
+    while part := part.parent:
+        names += [part.name] if part.name else []
+    return names
 
 
 def enabled(*names):

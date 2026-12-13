@@ -105,6 +105,9 @@
                 <property name="text">
                  <string>Duration:</string>
                 </property>
+                <property name="buddy">
+                 <cstring>tc_duration</cstring>
+                </property>
                 <property name="alignment">
                  <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
                 </property>
@@ -130,6 +133,9 @@
                <widget class="QLabel" name="label_position">
                 <property name="text">
                  <string>Position:</string>
+                </property>
+                <property name="buddy">
+                 <cstring>tc_position</cstring>
                 </property>
                 <property name="alignment">
                  <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
@@ -170,6 +176,9 @@
                 <property name="text">
                  <string>End:</string>
                 </property>
+                <property name="buddy">
+                 <cstring>tc_end</cstring>
+                </property>
                 <property name="alignment">
                  <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
                 </property>
@@ -189,6 +198,9 @@
                <widget class="QLabel" name="label_style">
                 <property name="text">
                  <string>Style:</string>
+                </property>
+                <property name="buddy">
+                 <cstring>comboStyle</cstring>
                 </property>
                 <property name="alignment">
                  <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
@@ -437,6 +449,9 @@
                     <property name="text">
                      <string>Left margin</string>
                     </property>
+                    <property name="buddy">
+                     <cstring>marginL</cstring>
+                    </property>
                     <property name="alignment">
                      <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
                     </property>
@@ -496,6 +511,9 @@
                     <property name="text">
                      <string>Right margin</string>
                     </property>
+                    <property name="buddy">
+                     <cstring>marginR</cstring>
+                    </property>
                     <property name="alignment">
                      <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
                     </property>
@@ -519,6 +537,9 @@
                     <property name="text">
                      <string>Upper Bound</string>
                     </property>
+                    <property name="buddy">
+                     <cstring>scrollUpper</cstring>
+                    </property>
                     <property name="alignment">
                      <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
                     </property>
@@ -539,6 +560,9 @@
                     <property name="text">
                      <string>Vertical margin</string>
                     </property>
+                    <property name="buddy">
+                     <cstring>marginV</cstring>
+                    </property>
                     <property name="alignment">
                      <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
                     </property>
@@ -549,12 +573,18 @@
                     <property name="text">
                      <string>Effects</string>
                     </property>
+                    <property name="buddy">
+                     <cstring>editEffects</cstring>
+                    </property>
                    </widget>
                   </item>
                   <item row="6" column="0" colspan="3">
                    <widget class="QLabel" name="labelScrollSpeed">
                     <property name="text">
                      <string>Speed</string>
+                    </property>
+                    <property name="buddy">
+                     <cstring>scrollSpeed</cstring>
                     </property>
                     <property name="alignment">
                      <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
@@ -586,6 +616,9 @@
                     <property name="text">
                      <string>Lower Bound</string>
                     </property>
+                    <property name="buddy">
+                     <cstring>scrollLower</cstring>
+                    </property>
                     <property name="alignment">
                      <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
                     </property>
@@ -612,6 +645,9 @@
                    <widget class="QLabel" name="labelName">
                     <property name="text">
                      <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Name&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+                    </property>
+                    <property name="buddy">
+                     <cstring>editName</cstring>
                     </property>
                     <property name="alignment">
                      <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>

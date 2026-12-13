@@ -1610,6 +1610,7 @@ Rectangle {
                         height: effectsRect.height
                         ToolButton {
                             id: effectButton
+                            Accessible.name: clipRoot.isStackEnabled ? KI18n.i18n("Disable clip effects") : KI18n.i18n("Enable clip effects")
                             height: effectsRect.height
                             width: effectsRect.height
                             onClicked: {

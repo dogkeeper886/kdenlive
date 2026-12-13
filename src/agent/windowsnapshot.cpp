@@ -43,6 +43,12 @@ bool canBeUsed(QAccessibleInterface *part)
     return !actions.isEmpty();
 }
 
+QString roleOf(QAccessibleInterface *part)
+{
+    // Qt calls a widget without a role of its own "Client". Those with a name are Kdenlive's panels.
+    return part->role() == QAccessible::Client ? QStringLiteral("panel") : QString::fromLatin1(QMetaEnum::fromType<QAccessible::Role>().valueToKey(part->role())).toLower();
+}
+
 QString valueOf(QAccessibleInterface *part)
 {
     const QString value = plain(part->text(QAccessible::Value));
@@ -83,8 +89,7 @@ void WindowSnapshot::addLines(QAccessibleInterface *part, int depth, QStringList
         if (name.isEmpty()) {
             name = spareName(part);
         }
-        QString line = QString(depth * 2, QLatin1Char(' ')) + QStringLiteral("- ") +
-                       QString::fromLatin1(QMetaEnum::fromType<QAccessible::Role>().valueToKey(part->role())).toLower();
+        QString line = QString(depth * 2, QLatin1Char(' ')) + QStringLiteral("- ") + roleOf(part);
         if (!name.isEmpty()) {
             line += QStringLiteral(" \"%1\"").arg(QString(name).replace(QLatin1Char('"'), QLatin1String("\\\"")));
         }

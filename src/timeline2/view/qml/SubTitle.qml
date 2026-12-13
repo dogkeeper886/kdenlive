@@ -252,6 +252,7 @@ Item {
         clip: true
         TextField {
             id: subtitleEdit
+            Accessible.name: KI18n.i18n("Subtitle text")
             font: K.UiUtils.smallestReadableFont
             activeFocusOnPress: true
             selectByMouse: true

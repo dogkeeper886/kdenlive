@@ -233,6 +233,7 @@ Item {
                 id: marker
                 font: K.UiUtils.fixedFont
                 objectName: "markertext"
+                Accessible.name: KI18n.i18n("Marker")
                 activeFocusOnPress: true
                 onEditingFinished: {
                     root.markerText = marker.displayText

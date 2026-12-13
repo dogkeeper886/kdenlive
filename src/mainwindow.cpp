@@ -740,6 +740,11 @@ void MainWindow::init()
 
 void MainWindow::finishUiSetup()
 {
+    // The arrow that Qt shows on a toolbar with too little room has no name
+    const auto moreButtons = findChildren<QToolButton *>(QStringLiteral("qt_toolbar_ext_button"));
+    for (QToolButton *button : moreButtons) {
+        button->setAccessibleName(i18n("More"));
+    }
     pCore->restoreLayout();
     Q_EMIT pCore->closeSplash();
     setAutoSaveSettings();
@@ -3186,6 +3191,7 @@ KDDockWidgets::QtWidgets::DockWidget *MainWindow::addDock(const QString &title, 
     Q_ASSERT(widget != nullptr);
     widget->setProperty("_breeze_force_frame", false);
     dock->setTitle(title);
+    dock->setAccessibleName(title);
     dock->setWidget(widget);
     dock->setObjectName(objectName);
     dock->toggleAction()->setData(QStringLiteral("%1#%2").arg(title, objectName));
@@ -3940,6 +3946,7 @@ void MainWindow::loadExtraBins(const QStringList binInfo)
 
         if (!folderName.isEmpty()) {
             dock->setTitle(folderName);
+            dock->setAccessibleName(folderName);
         }
 
         existingNames << folderName;
@@ -3964,6 +3971,7 @@ void MainWindow::folderRenamed(const QString &binId, const QString &folderName)
             if (dock) {
                 dock->setWindowTitle(folderName);
                 dock->setTitle(folderName);
+                dock->setAccessibleName(folderName);
             }
             break;
         }

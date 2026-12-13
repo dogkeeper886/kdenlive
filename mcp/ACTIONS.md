@@ -42,7 +42,8 @@ project: october.kdenlive, unsaved changes, 60 fps, playhead 21325, revision 7
 | Project line at the top | Project, monitor, undo stack | Partly |
 
 - **A number belongs to one part.** It stays the same while the part, its role and its name stay the same, as in Playwright. A number that is no longer valid gives an error, never a guess.
-- **A part without a name** is listed with its tooltip or its internal name.
+- **A name comes from Kdenlive**, as in Playwright, or else from the tooltip. Kdenlive left 28 of the 186 visible parts without one, so this fork adds them in Kdenlive's source, where screen readers find them too. `cicd/check-mcp.py` opens each tab of the window and expects a name on every button and field.
+- **A panel holds its parts.** Both monitors have a button "Rewind", and the panel around it says which monitor it belongs to. Each track in the mixer and in the timeline is a group of its own.
 - **All times are frames.** The project line gives the frames per second.
 - **The revision** goes up with each edit, undo and redo, whoever made it.
 
@@ -125,6 +126,5 @@ revision:  7
 - Undo through the undo stack. The probe looked for it in the wrong place.
 - File choosers drawn by the desktop. They may not be part of Kdenlive's window, so the helper may not see them.
 - The size of the list for a long project with many clips. The window alone, without the timeline, is about 200 lines and takes 75 ms.
-- How to tell two parts with the same name apart. Both monitors have a button "Rewind", and the list doesn't say which monitor it belongs to, because Kdenlive's panels have no name of their own.
-- Parts without a name or a tooltip. 34 of the 195 parts have only a role and a number.
+- Names in dialogs, and in panels that are closed in the default layout, such as Markers and Media Browser.
 - How well pauses are found in real recordings.

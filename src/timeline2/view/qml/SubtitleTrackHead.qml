@@ -19,6 +19,8 @@ Rectangle {
     id: trackHeader
     border.color: frameColor
     border.width: 1
+    Accessible.role: Accessible.Grouping
+    Accessible.name: KI18n.i18n("Subtitles")
 
     required property K.TimelineController timeline
     required property K.TimelineItemModel controller
@@ -51,6 +53,7 @@ Rectangle {
     }
     ToolButton {
         id: expandSubButton
+        Accessible.name: trackHeader.collapsed ? KI18n.i18n("Expand") : KI18n.i18n("Minimize")
         focusPolicy: Qt.NoFocus
         anchors.left: parent.left
         anchors.leftMargin: 1.5 * K.UiUtils.baseSizeMedium
@@ -63,6 +66,7 @@ Rectangle {
     }
     ComboBox {
         id: subLabel
+        Accessible.name: KI18n.i18n("Subtitles")
         model: trackHeader.timeline.subtitlesList
         property int subIndex: trackHeader.timeline.activeSubPosition
         onSubIndexChanged: {
@@ -85,6 +89,7 @@ Rectangle {
         spacing: 0
         ToolButton {
             id: warningButton
+            Accessible.name: KI18n.i18n("Click to see details")
             visible: trackHeader.timeline.subtitlesWarning
             focusPolicy: Qt.NoFocus
             icon.name: "data-warning"
@@ -108,6 +113,7 @@ Rectangle {
         }
         ToolButton {
             id: analyseButton
+            Accessible.name: ToolTip.text
             focusPolicy: Qt.NoFocus
             icon.name: "text-speak"
             width: trackHeader.collapsedHeight
@@ -120,6 +126,7 @@ Rectangle {
         }
         ToolButton {
             id: muteButton
+            Accessible.name: ToolTip.text
             focusPolicy: Qt.NoFocus
             icon.name: trackHeader.isDisabled ? "view-hidden" : "view-visible"
             width: trackHeader.collapsedHeight
@@ -133,6 +140,7 @@ Rectangle {
 
         ToolButton {
             id: lockButton
+            Accessible.name: ToolTip.text
             width: trackHeader.collapsedHeight
             height: trackHeader.collapsedHeight
             focusPolicy: Qt.NoFocus

@@ -1184,6 +1184,7 @@ void MainWindow::setupActions()
     auto *timelineSett = new QToolButton(this);
     timelineSett->setPopupMode(QToolButton::InstantPopup);
     timelineSett->setMenu(tlsettings);
+    timelineSett->setToolTip(i18n("Track menu"));
     timelineSett->setIcon(QIcon::fromTheme(QStringLiteral("application-menu")));
     auto *tlButtonAction = new QWidgetAction(this);
     tlButtonAction->setDefaultWidget(timelineSett);
