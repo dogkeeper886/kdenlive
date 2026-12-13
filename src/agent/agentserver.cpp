@@ -10,6 +10,9 @@
 #include "kdenlive_debug.h"
 #include "kdenlivesettings.h"
 #include "mainwindow.h"
+#include "timeline2/model/timelineitemmodel.hpp"
+#include "timeline2/view/timelinecontroller.h"
+#include "timeline2/view/timelinewidget.h"
 
 #include <QApplication>
 #include <QComboBox>
@@ -51,6 +54,11 @@ QJsonObject rpcError(int code, const QString &message)
 QJsonObject failed(const QString &error)
 {
     return {{QStringLiteral("status"), QStringLiteral("failed")}, {QStringLiteral("error"), error}};
+}
+
+QJsonObject noSuchPart(const QString &ref)
+{
+    return failed(QStringLiteral("No visible part has the number %1. Take a new snapshot.").arg(ref));
 }
 
 QString nameOfDialog(QWidget *dialog)
@@ -207,16 +215,30 @@ void AgentServer::answer(const QByteArray &line, const Reply &reply)
 void AgentServer::snapshot(const QJsonObject &params, const Reply &reply)
 {
     const QString target = params.value(QLatin1String("target")).toString();
-    QStringList lines;
-    if (target.isEmpty()) {
-        lines = state();
-    } else if (QAccessibleInterface *part = m_snapshot.part(target)) {
-        lines = m_snapshot.lines(part);
-    } else {
-        reply(failed(QStringLiteral("No visible part has the number %1. Take a new snapshot.").arg(target)));
-        return;
+    QStringList lines = state();
+    if (!target.isEmpty()) {
+        // Keep the line of the part and the lines that are indented deeper, which follow it
+        const auto indent = [](const QString &line) { return line.indexOf(QLatin1Char('-')); };
+        auto first = std::find_if(lines.cbegin(), lines.cend(), [&](const QString &line) { return line.contains(QStringLiteral("[ref=%1]").arg(target)); });
+        if (first == lines.cend()) {
+            reply(noSuchPart(target));
+            return;
+        }
+        lines = QStringList(first, std::find_if(first + 1, lines.cend(), [&](const QString &line) { return indent(line) <= indent(*first); }));
     }
     reply({{QStringLiteral("status"), QStringLiteral("completed")}, {QStringLiteral("snapshot"), lines.join(QLatin1Char('\n'))}});
+}
+
+bool AgentServer::blockedByDialog(const QWidget *window, const Reply &reply)
+{
+    QWidget *open = QApplication::activeModalWidget();
+    if (!open || open == window || open->isAncestorOf(window)) {
+        return false;
+    }
+    QJsonObject blocked = failed(QStringLiteral("The dialog %1 is open. Answer it first, with handle_dialog.").arg(nameOfDialog(open)));
+    blocked.insert(QStringLiteral("dialog"), QJsonArray::fromStringList(dialog()));
+    reply(blocked);
+    return true;
 }
 
 QAccessibleInterface *AgentServer::usablePart(const QJsonObject &params, const Reply &reply)
@@ -224,16 +246,11 @@ QAccessibleInterface *AgentServer::usablePart(const QJsonObject &params, const R
     const QString ref = params.value(QLatin1String("ref")).toString();
     QAccessibleInterface *part = m_snapshot.part(ref);
     const QWidget *widget = WindowSnapshot::widget(part);
-    QWidget *open = QApplication::activeModalWidget();
     if (!widget) {
-        reply(failed(QStringLiteral("No visible part has the number %1. Take a new snapshot.").arg(ref)));
-    } else if (open && open != widget->window() && !open->isAncestorOf(widget->window())) {
-        QJsonObject blocked = failed(QStringLiteral("The dialog %1 is open. Answer it first, with handle_dialog.").arg(nameOfDialog(open)));
-        blocked.insert(QStringLiteral("dialog"), QJsonArray::fromStringList(dialog()));
-        reply(blocked);
+        reply(noSuchPart(ref));
     } else if (part->state().disabled) {
         reply(failed(QStringLiteral("%1 is disabled.").arg(WindowSnapshot::title(part))));
-    } else {
+    } else if (!blockedByDialog(widget->window(), reply)) {
         return part;
     }
     return nullptr;
@@ -241,6 +258,20 @@ QAccessibleInterface *AgentServer::usablePart(const QJsonObject &params, const R
 
 void AgentServer::click(const QJsonObject &params, const Reply &reply)
 {
+    const int item = m_snapshot.timelineItem(params.value(QLatin1String("ref")).toString());
+    if (item != -1 && !blockedByDialog(pCore->window(), reply)) {
+        act([item, timeline = QPointer<TimelineWidget>(pCore->window()->getCurrentTimeline())]() {
+            if (timeline && timeline->model()->isTrack(item)) {
+                timeline->controller()->setActiveTrack(item);
+            } else if (timeline) {
+                // With the mouse, a click beside the clip would move the playhead instead
+                timeline->model()->requestAddToSelection(item, true);
+            }
+        }, reply);
+    }
+    if (item != -1) {
+        return;
+    }
     if (QAccessibleInterface *part = usablePart(params, reply)) {
         press(part, reply);
     }

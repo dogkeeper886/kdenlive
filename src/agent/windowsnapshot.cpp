@@ -4,6 +4,10 @@
 */
 
 #include "windowsnapshot.h"
+#include "core.h"
+#include "mainwindow.h"
+#include "timeline2/model/timelineitemmodel.hpp"
+#include "timeline2/view/timelinewidget.h"
 
 #include <QAction>
 #include <QApplication>
@@ -81,6 +85,7 @@ QStringList WindowSnapshot::lines()
             addLines(QAccessible::queryAccessibleInterface(window), 0, lines);
         }
     }
+    addTimeline(lines);
     return lines;
 }
 
@@ -161,6 +166,51 @@ void WindowSnapshot::addLines(QAccessibleInterface *part, int depth, QStringList
     for (int i = 0; i < part->childCount(); i++) {
         addLines(part->child(i), depth, lines);
     }
+}
+
+void WindowSnapshot::addTimeline(QStringList &lines)
+{
+    TimelineWidget *timeline = pCore->window()->getCurrentTimeline();
+    const auto model = timeline ? timeline->model() : nullptr;
+    if (!model) {
+        return;
+    }
+    const auto flags = [this](int id, const QString &flag) {
+        if (!m_itemNumbers.contains(id)) {
+            m_itemNumbers.insert(id, ++m_last);
+        }
+        return flag + QStringLiteral(" [ref=e%1]").arg(m_itemNumbers.value(id));
+    };
+    const auto selection = model->getCurrentSelection();
+    lines << QStringLiteral("- timeline");
+    for (int i = model->getTracksCount() - 1; i >= 0; i--) {
+        const int track = model->getTrackIndexFromPosition(i);
+        lines << QStringLiteral("  - track \"%1\" %2")
+                     .arg(model->getTrackFullName(track), model->isAudioTrack(track) ? QStringLiteral("audio") : QStringLiteral("video")) +
+                     flags(track, model->trackIsLocked(track) ? QStringLiteral(" [locked]") : QString());
+        const auto items = model->getItemsInRange(track, 0, -1, false);
+        std::vector<std::array<int, 3>> clips; // start, length, id
+        for (int id : items) {
+            clips.push_back({model->getClipPosition(id), model->getClipPlaytime(id), id});
+        }
+        std::sort(clips.begin(), clips.end());
+        int end = 0;
+        for (const auto &[start, length, id] : clips) {
+            if (start > end) {
+                lines << QStringLiteral("    - gap start=%1 length=%2").arg(end).arg(start - end);
+            }
+            lines << QStringLiteral("    - clip \"%1\" start=%2 length=%3").arg(model->getClipName(id)).arg(start).arg(length) +
+                         flags(id, selection.count(id) > 0 ? QStringLiteral(" [selected]") : QString());
+            end = std::max(end, start + length); // Two clips overlap where one fades into the other
+        }
+    }
+}
+
+int WindowSnapshot::timelineItem(const QString &ref) const
+{
+    const int id = m_itemNumbers.key(ref.mid(1).toInt(), -1);
+    const auto model = id == -1 ? nullptr : pCore->window()->getCurrentTimeline()->model();
+    return model && (model->isClip(id) || model->isTrack(id)) ? id : -1;
 }
 
 QString WindowSnapshot::ref(QAccessibleInterface *part)

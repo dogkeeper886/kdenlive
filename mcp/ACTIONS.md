@@ -2,7 +2,7 @@
 
 The contract between an AI agent and Kdenlive: each tool, its answer and its errors. It follows Playwright MCP: the agent lists the parts of the window, acts on one by its number, and reads what changed.
 
-Status: `snapshot` (without the timeline), `click`, `type` and `handle_dialog` are built, and `cicd/check-mcp.py` checks them on every push. The answer has no `revision` yet. The other tools are not built yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
+Status: `snapshot`, `click`, `type` and `handle_dialog` are built, and `cicd/check-mcp.py` checks them on every push. The answer has no `revision` yet. The other tools are not built yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
 
 ## How Kdenlive answers
 
@@ -28,17 +28,17 @@ project: october.kdenlive, unsaved changes, 60 fps, playhead 21325, revision 7
   - toolbar "Main Toolbar"
     - button "Save" [ref=e34]
     - button "Undo" [disabled] [ref=e35]
-  - timeline
-    - track "V1" video [ref=e43]
-      - clip "13-04-57.avi" start=829 length=2573 [ref=e44]
-      - gap start=3402 length=120
-    - track "A1" audio [locked] [ref=e60]
+- timeline
+  - track "V1" video [ref=e43]
+    - clip "13-04-57.avi" start=829 length=2573 [selected] [ref=e44]
+    - gap start=3402 length=120
+  - track "A1" audio [locked] [ref=e60]
 ```
 
 | Part of the window | Where the helper reads it | Tried |
 |---|---|---|
 | Menus, buttons, tabs, fields, dialogs | Qt's accessibility data (`QAccessible`), read from inside | Yes: 279 parts visible, 130 with a name |
-| Timeline: tracks, clips, gaps, markers | `TimelineItemModel` | Clips yes, all 120. Tracks, gaps and markers no |
+| Timeline: tracks, clips and gaps. Markers, subtitles and compositions are not listed yet | `TimelineItemModel` | Yes: all 120 clips of a real project |
 | Project line at the top | Project, monitor, undo stack | Partly |
 
 - **A number belongs to one part.** It stays the same while the part, its role and its name stay the same, as in Playwright. A number that is no longer valid gives an error, never a guess. When Kdenlive rebuilds a list, such as the Project Bin after a new folder, its items get new numbers, and the answer shows them.
@@ -77,7 +77,7 @@ Three rules the tests showed to be needed:
 
 | Tool | Input | Does | Fails when |
 |---|---|---|---|
-| `click` | `ref` | Clicks the middle of the part with the mouse: presses a button, opens a menu or a tab. On a clip, it selects the clip | The part is gone, hidden or disabled, or a dialog covers it |
+| `click` | `ref` | Clicks the middle of the part with the mouse: presses a button, opens a menu or a tab. On a clip of the timeline, it selects the clip. On a track, it makes the track active | The part is gone, hidden or disabled, or a dialog covers it |
 | `type` | `ref`, `text`, `submit` (optional) | Replaces the text of a field, in any language. `submit` presses Enter after it, as in Playwright, because a field such as "Position" only acts on Enter | The part takes no text |
 | `handle_dialog` | `button` (its text or number) | Presses that button | No dialog is open, or it has no such button |
 
@@ -127,6 +127,5 @@ revision:  7
 - The whole loop in a visible window. The probe ran hidden.
 - Undo through the undo stack. The probe looked for it in the wrong place.
 - File choosers drawn by the desktop. They may not be part of Kdenlive's window, so the helper may not see them.
-- The size of the list for a long project with many clips. The window alone, without the timeline, is about 200 lines and takes 75 ms.
 - Names in dialogs, and in panels that are closed in the default layout, such as Markers and Media Browser.
 - How well pauses are found in real recordings.

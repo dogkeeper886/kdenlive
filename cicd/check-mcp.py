@@ -106,3 +106,42 @@ click('pagetab "Project Monitor"')
 use("type", 'spinbox "Position"', text="00:00:02:00", submit=True)
 expect("type with Enter moves the playhead", lambda: (field("spin button", "Position"), call("snapshot").split("\n")[0]),
        lambda got: got[0] == "00:00:02:00" and got[1].endswith("playhead 50"))
+
+# The same project, with a name for each colour. The numbers are those of the playlists in the project file.
+project = open("/tmp/test-mix.kdenlive").read()
+for clip, name in ("2", "Green"), ("3", "Red"), ("4", "White"):
+    project = re.sub(f'>Color Clip<((?:(?!</producer>).)*"kdenlive:id">{clip}<)', rf'>{name}<\1', project, flags=re.S)
+open("/tmp/colours.kdenlive", "w").write(project)
+timeline = '''\
+timeline
+track "V2" video
+gap start=0 length=536
+clip "Red" start=536 length=324
+clip "Green" start=536 length=437
+track "V1" video
+gap start=0 length=127
+clip "Green" start=127 length=137
+clip "Red" start=127 length=337
+clip "Green" start=364 length=100
+track "A1" audio
+track "A2" audio'''
+
+
+def listed_timeline():
+    lines = call("snapshot").split("\n")
+    return [re.sub(r" \[ref=e\d+\]", "", line.strip()[2:]) for line in lines[next(i for i, line in enumerate(lines) if line == "- timeline"):]]
+
+
+def shown_in_stack():
+    """The labels of the panel that shows the effects of the selected clip."""
+    return [n.name for n in parts("label", inside=parts("filler", "Effect/Composition Stack")[0]) if n.name]
+
+
+start("/tmp/colours.kdenlive", settings="[misc]\nagentControl=true\n")
+expect("the project opens", windows, lambda got: got == ["colours / DV/DVD PAL — Kdenlive"], 60)
+expect("snapshot lists every track, clip and gap", lambda: "\n".join(listed_timeline()), lambda got: got == timeline)
+for clip, name in ('clip "Red" start=536 length=324', "Red"), ('clip "Green" start=127 length=137', "Green"):
+    answer = click(clip)
+    expect(f"Kdenlive shows {name} as the selected clip", shown_in_stack,
+           lambda got: any(label.startswith(name[:3]) for label in got))  # a narrow panel shows "Gree…ects"
+    expect("snapshot marks it alone as selected", lambda: [line for line in listed_timeline() if "[selected]" in line], lambda got: got == [clip + " [selected]"])

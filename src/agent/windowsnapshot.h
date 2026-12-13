@@ -17,12 +17,14 @@
 class WindowSnapshot
 {
 public:
-    /** @brief The parts of all visible windows, one per line, indented by depth. */
+    /** @brief The parts of all visible windows and the items of the timeline, one per line, indented by depth. */
     QStringList lines();
     /** @brief The part @p root and the parts inside it. */
     QStringList lines(QAccessibleInterface *root);
     /** @brief The visible part with the number @p ref, such as "e34", or nullptr when no part has it any more. */
     QAccessibleInterface *part(const QString &ref) const;
+    /** @brief The id of the clip or track with the number @p ref, or -1 when none has it any more. */
+    int timelineItem(const QString &ref) const;
     /** @brief The number of a part, such as "e34". */
     QString ref(QAccessibleInterface *part);
     /** @brief The role and the name of a part, such as: button "Save" */
@@ -40,8 +42,11 @@ private:
         QString name;
     };
     void addLines(QAccessibleInterface *part, int depth, QStringList &lines);
+    /** @brief The tracks with their clips and gaps. They come from the timeline model, because on the screen they are a drawing. */
+    void addTimeline(QStringList &lines);
     /** @brief The parts in the list so far. An open menu is a window and also a part of its menu item. */
     QSet<QAccessible::Id> m_listed;
     QHash<QAccessible::Id, Number> m_numbers;
+    QHash<int, int> m_itemNumbers;
     int m_last{0};
 };

@@ -4,7 +4,7 @@
 
 **First real job:** find the pauses in a voice recording, cut them, close the gaps, and confirm the result.
 
-Status: steps 1 to 3 are built. An agent can list the window's parts, but can't act on them yet.
+Status: steps 1 to 3 are built, and most of step 4. An agent can list the window's parts and the timeline, click, type and answer dialogs. It can't take a picture, cut or listen yet.
 
 ## Room to adjust
 
