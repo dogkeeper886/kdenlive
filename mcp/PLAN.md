@@ -75,7 +75,7 @@ Each step ends with a check. The next one starts after the owner agrees.
 9. **Release:** setup guide, a package other people can install, and a second look at every document.
    Check: it works for a fresh user account by following the guide only.
 
-**Changed on 2026-12-12:** "Make the fork stand on its own" moved from step 2 to step 8, because no step before the release depends on it. GitHub Actions already builds each push to `agent-control`, in a clean container on the owner's PC (`cicd/`). It runs no tests: the owner wants no unit tests, and first decides how to confirm that a launched Kdenlive works. Step 1 uses a direct build instead of a Flatpak, because the owner wants to know that the code builds before choosing a package.
+**Changed on 2026-12-12:** "Make the fork stand on its own" moved from step 2 to step 8, because no step before the release depends on it. GitHub Actions already builds each push to `agent-control`, in a clean container on the owner's PC (`cicd/`). It runs no unit tests. Instead it starts Kdenlive on a private desktop and expects what a user must see (`cicd/check-launch.py`): the project opens with its clips, no dialog is open, the window matches a reference picture, and two clips can be added and selected. Step 1 uses a direct build instead of a Flatpak, because the owner wants to know that the code builds before choosing a package.
 
 ## Files that only serve KDE
 

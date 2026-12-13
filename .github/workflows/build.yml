@@ -2,8 +2,8 @@
 # SPDX-FileCopyrightText: 2026 dogkeeper886
 name: Build
 
-# Build Kdenlive from a clean start in a Rocky Linux 9 container. cicd/build-in-container.sh does the
-# work; this file only starts it. It must never run on pull_request: the runner is the owner's own PC.
+# Build Kdenlive from a clean start in a Rocky Linux 9 container, then check that it launches. The
+# scripts in cicd/ do the work; this file only starts them. It must never run on pull_request: the runner is the owner's own PC.
 
 on:
   push:
@@ -26,9 +26,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build Kdenlive
         run: cicd/build-in-container.sh
-      - name: Keep the logs of a failed build
+      - name: Check that Kdenlive launches
+        run: cicd/check-launch.sh
+      - name: Keep the logs of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: build-logs
+          name: logs
           path: ~/kdenlive-ci/logs
