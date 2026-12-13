@@ -132,7 +132,10 @@ const QJsonArray tools{
          {{"from", "integer", "First frame to remove"},
           {"to", "integer", "First frame to keep again"},
           {"revision", "integer", "Revision of the project, from the last snapshot or answer"},
-          {"tracks", "array", "Numbers of the tracks to cut, such as e43. Without it, all tracks are cut and stay in sync", optional}}),
+          {"tracks", "array",
+           "Numbers of the tracks to cut, such as e43. Without it, all tracks are cut and stay in sync. Cutting only the picture or only the sound of a "
+           "recording moves them apart from there on: the screen then shows things before or after the voice names them",
+           optional}}),
     tool("undo", "Undo the last edit. The answer names it.", {{"revision", "integer", "Revision of the project, from the last snapshot or answer"}}),
 };
 

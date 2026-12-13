@@ -4,7 +4,7 @@
 
 **First real job:** find the pauses in a voice recording, cut them, close the gaps, and confirm the result.
 
-Status: steps 1 to 6 are done, and step 7 waits for the owner's review. An agent can list the window's parts and the timeline, look at the window and the video, click, type and answer dialogs. It can cut a range, undo it, and find the pauses in a recording.
+Status: steps 1 to 6 are done, and step 7 waits for the owner's review. An agent can list the window's parts and the timeline, look at the window and the video, click, type and answer dialogs. It can cut a range, undo it, find the pauses in a recording, and watch a range of the result as a picture. Still to build: `listen`, which gives the agent the spoken words.
 
 ## Room to adjust
 
@@ -70,6 +70,7 @@ Each step ends with a check. CI comes first: each tool gets an expect in `cicd/c
    Check: compare with the 51 sections the owner cut by hand from the October 2026 recordings. *Done on 2026-12-13:* it finds 50 of them, see [`ACTIONS.md`](ACTIONS.md).
 7. **The whole job:** the agent puts an uncut recording in a new project and removes its pauses.
    Check: the owner reviews the result in Kdenlive. *Ready for review on 2026-12-13:* a fresh Claude Code session took 89 pauses out of an eleven-minute recording in six minutes, with the MCP tools only. Each cut matched the list, the saved file has no gap, and it opens again without a dialog. `cicd/check-mcp.py` does the same job with a small recording on every push.
+   *Several recordings:* the owner records one clip per screen, and a pause can run from one clip into the next. On 2026-12-13 a fresh session joined three of them (2:19), cut the quiet parts (1:57 left), and checked each join with `watch`. No black frame was left of a clip that starts black, and picture and sound stay together.
 8. **Make the fork stand on its own:** see "Files that only serve KDE" below.
    Check: GitHub builds and tests the fork, and no document or button sends this fork's users to KDE by mistake.
 9. **Release:** setup guide, a package other people can install, and a second look at every document.

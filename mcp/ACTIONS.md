@@ -2,7 +2,7 @@
 
 The contract between an AI agent and Kdenlive: each tool, its answer and its errors. It follows Playwright MCP: the agent lists the parts of the window, acts on one by its number, and reads what changed.
 
-Status: every tool is built, and `cicd/check-mcp.py` checks them on every push. `cicd/check-agent.sh` lets a fresh Claude Code session use them. That session does not cut yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
+Status: every tool is built, and `cicd/check-mcp.py` checks them on every push. `cicd/check-agent.sh` lets a fresh Claude Code session use them. That check does not cut yet. "Tried" means a test probe did it inside an unchanged 26.12.0 on 2026-12-12, hidden and with a copy of a real project (12:38 long, 120 clips).
 
 ## How Kdenlive answers
 
@@ -106,6 +106,7 @@ What the code says about `cut_range`:
 - When it fails halfway, the helper undoes the part that was done and adds no undo step.
 - It moves the markers only when every track is cut and the markers are not locked, as Kdenlive's own command does. Subtitles stay where they are, also as in Kdenlive.
 - `to` is the first frame that stays, so a cut from 280 to 340 removes 60 frames.
+- Cutting one track of a recording moves its picture and its sound apart. On 2026-12-13 an agent did that to hide a small jump of the page, and the picture ran 1.4 to 2.4 seconds ahead of the voice. The tool's description now warns about it.
 
 `undo` uses the undo history of the window (`MainWindow::m_commandStack`), which follows the open project.
 
