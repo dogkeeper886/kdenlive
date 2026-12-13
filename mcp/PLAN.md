@@ -54,7 +54,7 @@ Kdenlive              timeline, monitors, messages, undo
 
 ## Steps
 
-Each step ends with a check. The next one starts after the owner agrees.
+Each step ends with a check. CI comes first: each tool gets an expect in `cicd/check-mcp.py` before it is built, and GitHub runs that check on every push.
 
 1. **Build the fork unchanged**, from v26.12.0, with the `kdenlive-build` skill. *Done on 2026-12-12.*
    Check: it opens a copy of a real project, and the installed Kdenlive still works.
@@ -76,6 +76,8 @@ Each step ends with a check. The next one starts after the owner agrees.
    Check: it works for a fresh user account by following the guide only.
 
 **Changed on 2026-12-12:** "Make the fork stand on its own" moved from step 2 to step 8, because no step before the release depends on it. GitHub Actions already builds each push to `agent-control`, in a clean container on the owner's PC (`cicd/`). It runs no unit tests. Instead it starts Kdenlive on a private desktop and expects what a user must see (`cicd/check-launch.py`): the project opens with its clips, no dialog is open, the window matches a reference picture, and two clips can be added and selected. Step 1 uses a direct build instead of a Flatpak, because the owner wants to know that the code builds before choosing a package.
+
+**Changed on 2026-12-13:** The owner asked for the check before the feature. `cicd/check-mcp.py` calls each tool through `kdenlive_mcp`, as an agent does, and dogtail reads the result from outside. On the owner's word, the steps now follow each other without a stop, and each tool is pushed when its check passes.
 
 ## Files that only serve KDE
 
