@@ -88,7 +88,7 @@ Three rules the tests showed to be needed:
 
 **The mouse click is real.** It goes through Qt like the click of a user, with the function Qt's own test library uses, so it also closes an open menu that is in the way. A part that is scrolled out of view is pressed through its accessibility action, because the mouse would hit another part.
 
-While a dialog is open, every tool but `snapshot`, `take_screenshot`, `watch`, `click`, `type` and `handle_dialog` fails and names the dialog.
+While a dialog is open, every tool but `snapshot`, `take_screenshot`, `watch`, `listen`, `find_pauses`, `click`, `type` and `handle_dialog` fails and names the dialog.
 
 **Clips are selected through `TimelineModel::requestAddToSelection`, not with the mouse.** Tried: the mouse missed, the function worked.
 
@@ -112,9 +112,13 @@ What the code says about `cut_range`:
 
 ### Listen
 
+`find_pauses` measures how loud the sound is. `listen` writes down the words.
+
 | Tool | Input | Answers with | Kdenlive part |
 |---|---|---|---|
 | `find_pauses` | `ref` of an audio track or a clip on one, `min_length` (frames, default: one second), `threshold` (dB, default: -38) | Each pause in timeline frames, with its loudness, and how loud the sound is in general | None: `kdenlive_mcp` reads the recording with ffmpeg |
+
+| `listen` | `from`, `to` | The words in that range of the finished video, one line per sentence or part of one: `from=2178 to=2435 loudness=-26 dB: [2178]We [2186]frequently [2229]work`. The number before a word is the frame it starts at | The sound is rendered from a copy of the project, with all effects. Then Kdenlive's own script runs Whisper or VOSK, as chosen in Settings > Configure Kdenlive > Plugins |
 
 `find_pauses` changes nothing. The agent decides which ranges to pass to `cut_range`, and starts from the last one, because each cut moves everything after it.
 
@@ -129,6 +133,12 @@ What the code says about `cut_range`:
 | Extra | 60 | 19 lie in parts the owner left out at the start or end of a recording. 41 lie in parts the owner kept, 25 of them shorter than 1.5 seconds. The longest two, of 21 and 15 seconds, show the screen without a voice |
 
 The result hardly moves with the settings: between -40 and -36 dB it finds 46 to 50. The owner doesn't cut a pause from edge to edge: about 0.6 seconds stay after the last word, and 0.35 seconds before the next one. The tool's description tells the agent so.
+
+**How well `listen` hears.** On 2026-12-14 Whisper (`large-v3-turbo`) wrote down the eleven-minute October recording in one minute on an RTX 3060. Without a graphics card, two minutes of video took four.
+
+- It mishears names and rare words: "Snapchat" for "snapshots", "poor requests" for "pull requests". The agent can compare with the text on the screen.
+- It makes up words where nobody speaks. Those take less than 0.09 seconds each, real ones 0.21 or more on average, so the tool marks a line below 0.1 as "too fast for a voice, probably not said".
+- Its times are good enough to find a sentence, not to cut at it. Of the first words after a pause, 61% start within 0.3 seconds of the real sound, and some are almost a second off. So the agent takes the exact place from `find_pauses` or `watch`.
 
 ## Example: a refused cut
 

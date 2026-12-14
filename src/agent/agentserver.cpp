@@ -13,10 +13,12 @@
 #include "kdenlive_debug.h"
 #include "kdenlivesettings.h"
 #include "mainwindow.h"
+#include "pythoninterfaces/speechtotextvosk.h"
+#include "pythoninterfaces/speechtotextwhisper.h"
+#include "rendering.h"
 #include "timeline2/model/timelineitemmodel.hpp"
 #include "timeline2/view/timelinecontroller.h"
 #include "timeline2/view/timelinewidget.h"
-#include "timelinepicture.h"
 
 #include <QApplication>
 #include <QBuffer>
@@ -29,13 +31,18 @@
 #include <QLocalSocket>
 #include <QPainter>
 #include <QPointer>
+#include <QProcess>
 #include <QPushButton>
 #include <QQuickItem>
 #include <QRegularExpression>
+#include <QTemporaryFile>
 #include <QTimer>
 #include <QUndoGroup>
 #include <QtConcurrentRun>
 #include <QWindow>
+
+#include <cmath>
+#include <numeric>
 
 // Qt's test library sends its clicks with this function of QtGui, so they arrive like those of a real mouse
 Q_GUI_EXPORT void qt_handleMouseEvent(QWindow *window, const QPointF &local, const QPointF &global, Qt::MouseButtons state, Qt::MouseButton button,
@@ -68,6 +75,9 @@ QJsonObject failed(const QString &error)
 
 QJsonObject noSuchRange(int duration)
 {
+    if (duration == 0) {
+        return failed(QStringLiteral("The timeline is empty, or no project is open. Take a snapshot."));
+    }
     return failed(QStringLiteral("The project goes from 0 to %1, and a range must end after it starts.").arg(duration));
 }
 
@@ -91,6 +101,84 @@ QByteArray projectCopy(TimelineWidget *timeline)
     const QByteArray project = timeline->model()->sceneList(QString()).toUtf8();
     timeline->model()->updatePreviewConnection(true);
     return project;
+}
+
+/** @brief The command that writes down the words in the sound file @p path, with the engine and the model set up in Kdenlive.
+    Empty when none is set up. */
+QStringList speechCommand(const QString &path)
+{
+    const bool isWhisper = KdenliveSettings::speechEngine() == QLatin1String("whisper");
+    std::unique_ptr<SpeechToText> engine;
+    if (isWhisper) {
+        engine = std::make_unique<SpeechToTextWhisper>();
+    } else {
+        engine = std::make_unique<SpeechToTextVosk>();
+    }
+    const QString python = engine->venvPythonExecs().python;
+    const QString model = isWhisper ? KdenliveSettings::whisperModel() : KdenliveSettings::vosk_text_model();
+    if (python.isEmpty() || model.isEmpty()) {
+        return {};
+    }
+    QStringList command{python, engine->speechScript(), QStringLiteral("--src=%1").arg(path), QStringLiteral("--model=%1").arg(model),
+                        QStringLiteral("--ffmpeg_path=%1").arg(KdenliveSettings::ffmpegpath())};
+    if (isWhisper) {
+        command << QStringLiteral("--device=%1").arg(KdenliveSettings::whisperDevice())
+                << QStringLiteral("--language=%1").arg(KdenliveSettings::whisperLanguage());
+    } else {
+        command << QStringLiteral("--model_directory=%1").arg(engine->modelFolder());
+    }
+    return command;
+}
+
+/** @brief One line for each group of words that belong together: they end with a full stop, or a pause follows.
+    @param output What Kdenlive's script for Whisper or VOSK wrote: each word with its start and end in seconds
+    @param sound The sound the words were heard in, with 16000 samples per second
+    @param from The frame the sound starts at */
+QJsonArray wordLines(const QString &output, const QList<qint16> &sound, int from, double fps)
+{
+    // Whisper: [1.2>1.5] word, with one line like [1.2>3.4] before each sentence. VOSK: JSON, with "end" before "start"
+    static const QRegularExpression word(
+        QStringLiteral(R"re(^\[([\d.]+)>([\d.]+)\] ?(.+)$|"end" : ([\d.]+),\s*"start" : ([\d.]+),\s*"word" : "([^"]*)")re"),
+        QRegularExpression::MultilineOption);
+    QJsonArray lines;
+    QString words;
+    double first = 0;
+    double last = 0;
+    const auto finish = [&]() {
+        if (words.isEmpty()) {
+            return;
+        }
+        const auto begin = sound.cbegin() + std::min(sound.size(), qsizetype(first * 16000));
+        const auto end = sound.cbegin() + std::min(sound.size(), qsizetype(last * 16000));
+        const double energy = std::accumulate(begin, end, 0., [](double sum, qint16 sample) { return sum + std::pow(sample / 32768., 2); });
+        const int loudness = qRound(10 * std::log10(energy / std::max<qsizetype>(1, end - begin) + 1e-10));
+        // Whisper makes up words where nobody speaks, and gives them almost no time. Real ones took 0.2 seconds or more on average
+        const bool isInvented = last - first < 0.1 * words.count(QLatin1Char('['));
+        lines << QStringLiteral("from=%1 to=%2 loudness=%3 dB%4:%5")
+                     .arg(from + int(first * fps))
+                     .arg(from + int(std::ceil(last * fps)))
+                     .arg(loudness)
+                     .arg(isInvented ? QStringLiteral(", too fast for a voice, probably not said") : QString(), words);
+        words.clear();
+    };
+    for (auto match = word.globalMatch(output); match.hasNext();) {
+        const QRegularExpressionMatch found = match.next();
+        const bool isWhisper = found.hasCaptured(1);
+        const double start = found.captured(isWhisper ? 1 : 5).toDouble();
+        if (start - last > 0.5) {
+            finish();
+        }
+        if (words.isEmpty()) {
+            first = start;
+        }
+        last = found.captured(isWhisper ? 2 : 4).toDouble();
+        words += QStringLiteral(" [%1]%2").arg(from + int(start * fps)).arg(found.captured(isWhisper ? 3 : 6).trimmed());
+        if (words.endsWith(QLatin1Char('.')) || words.endsWith(QLatin1Char('?')) || words.endsWith(QLatin1Char('!'))) {
+            finish();
+        }
+    }
+    finish();
+    return lines;
 }
 
 QJsonObject noSuchPart(const QString &ref)
@@ -302,6 +390,8 @@ void AgentServer::answer(const QByteArray &line, const Reply &reply)
         type(params, sendResult);
     } else if (method == QLatin1String("handle_dialog")) {
         handleDialog(params, sendResult);
+    } else if (method == QLatin1String("listen")) {
+        writeDown(params, sendResult);
     } else if (method == QLatin1String("sound")) {
         sound(params, sendResult);
     } else if (method == QLatin1String("cut_range")) {
@@ -532,6 +622,48 @@ void AgentServer::handleDialog(const QJsonObject &params, const Reply &reply)
         }
     }
     reply(failed(QStringLiteral("The dialog %1 has no button \"%2\". It has %3.").arg(nameOfDialog(open), wanted, names.join(QLatin1String(", ")))));
+}
+
+void AgentServer::writeDown(const QJsonObject &params, const Reply &reply)
+{
+    TimelineWidget *timeline = pCore->window()->getCurrentTimeline();
+    const int duration = timeline ? timeline->model()->duration() : 0;
+    const int from = params.value(QLatin1String("from")).toInt(-1);
+    const int to = params.value(QLatin1String("to")).toInt(-1);
+    if (from < 0 || to <= from || to > duration) {
+        reply(noSuchRange(duration));
+        return;
+    }
+    auto file = std::make_shared<QTemporaryFile>(QDir::temp().absoluteFilePath(QStringLiteral("kdenlive-XXXXXX.wav")));
+    QStringList command = file->open() ? speechCommand(file->fileName()) : QStringList();
+    if (command.isEmpty()) {
+        reply(failed(QStringLiteral("Speech recognition is not set up in Kdenlive. A user can install Whisper or VOSK and choose a model in "
+                                    "Settings > Configure Kdenlive > Plugins. Until then, watch draws the loudness and find_pauses lists the pauses.")));
+        return;
+    }
+    QtConcurrent::run(soundOfRange, projectCopy(timeline), from, to, file->fileName())
+        .then(this, [this, reply, file, command, from, revision = m_revision](const QList<qint16> &sound) {
+            if (sound.isEmpty()) {
+                reply(failed(QStringLiteral("Kdenlive could not render the sound.")));
+                return;
+            }
+            auto *engine = new QProcess(this);
+            connect(engine, &QProcess::finished, this, [reply, file, engine, sound, from, revision](int code) {
+                engine->deleteLater();
+                if (code != 0) {
+                    const QString error = QString::fromUtf8(engine->readAllStandardError()).trimmed();
+                    reply(failed(QStringLiteral("The speech recognition failed: %1").arg(error.section(QLatin1Char('\n'), -1))));
+                    return;
+                }
+                reply({{QStringLiteral("status"), QStringLiteral("completed")},
+                       {QStringLiteral("words"), wordLines(QString::fromUtf8(engine->readAllStandardOutput()), sound, from, pCore->getCurrentFps())},
+                       {QStringLiteral("revision"), revision}});
+            });
+            engine->start(command.first(), command.mid(1));
+            if (!engine->waitForStarted()) {
+                reply(failed(QStringLiteral("The speech recognition does not start: %1").arg(engine->errorString())));
+            }
+        });
 }
 
 void AgentServer::sound(const QJsonObject &params, const Reply &reply)

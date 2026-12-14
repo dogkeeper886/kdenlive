@@ -4,7 +4,7 @@
 
 **First real job:** find the pauses in a voice recording, cut them, close the gaps, and confirm the result.
 
-Status: steps 1 to 6 are done, and step 7 waits for the owner's review. An agent can list the window's parts and the timeline, look at the window and the video, click, type and answer dialogs. It can cut a range, undo it, find the pauses in a recording, and watch a range of the result as a picture. Still to build: `listen`, which gives the agent the spoken words.
+Status: steps 1 to 6 are done, and step 7 waits for the owner's review. An agent can list the window's parts and the timeline, look at the window and the video, click, type and answer dialogs. It can cut a range, undo it, find the pauses in a recording, watch a range of the result as a picture, and read the words spoken in it.
 
 ## Room to adjust
 
@@ -135,9 +135,10 @@ If Kdenlive isn't open, every action answers "Kdenlive is not running" instead o
 - That pauses can be found reliably in these recordings. Step 6 tests this.
 - Why `titlertest` fails in the build on Rocky Linux 9. The other 40 tests pass.
 - Why Kdenlive crashed once, in about 55 starts, while it opened the test project on 2026-12-13. The playback thread (`consumer_read_ahead_thread` in MLT) used a colour clip that was already freed. The agent's code was not involved, so CI can fail once in a while on this bug of 26.12.0.
+- Why Kdenlive stopped once more at the same step, in a GitHub run on 2026-12-13, with `Fatal glibc error: tpp.c:84`. The next attempt passed, and 270 starts under a debugger did not repeat it.
 
 [`ACTIONS.md`](ACTIONS.md) lists what is not proven about the tools.
 
 ## Not in the first version
 
-Effects, titles, transitions, zoom, subtitles, rendering, speech to text, Windows and macOS.
+Effects, titles, transitions, zoom, subtitles, rendering, Windows and macOS.

@@ -26,7 +26,7 @@
 namespace {
 const QString modernVersion = QStringLiteral("2026-07-28");
 const QStringList olderVersions = {QStringLiteral("2025-11-25"), QStringLiteral("2025-06-18"), QStringLiteral("2025-03-26"), QStringLiteral("2024-11-05")};
-const int answerTimeout = 120000; // watch needs 35 seconds for a video of 11 minutes
+const int answerTimeout = 900000; // Without a graphics card, listen can need longer than the video lasts
 
 const QString instructions =
     QStringLiteral("Controls the Kdenlive video editor that is open on this computer. Call snapshot first: it lists the visible parts of the window, "
@@ -118,6 +118,12 @@ const QJsonArray tools{
           {"submit", "boolean", "Press Enter after it", optional}}),
     tool("handle_dialog", "Press a button of the open dialog. Until the dialog is closed, the window behind it takes no clicks.",
          {{"button", "string", "Text of the button, such as OK, or its number"}}),
+    tool("listen",
+         "Write down the words spoken in a range of the finished video. Each line is a sentence or a part of one, with its first frame, the frame after "
+         "it, its loudness, and before each word the frame it starts at. Use it to find a sentence that is said twice, a wrong word, or a word that a cut "
+         "broke. It can mishear a word or leave one out, and a frame can be half a second off. So find the sentence here, then the exact place to cut with "
+         "find_pauses or watch.",
+         {{"from", "integer", "First frame of the range"}, {"to", "integer", "Frame after the last one"}}, readOnly),
     tool("find_pauses",
          "Listen to a track or a clip and list the pauses in it: where nobody speaks for a while. Short noises such as a click don't end a pause. It changes "
          "nothing. To cut a pause and keep the speech natural, leave about 0.6 seconds of it after the last word and 0.35 seconds before the next one. When a "
@@ -150,7 +156,7 @@ QString text(const QJsonObject &answer)
         text += QStringLiteral("\nerror: ") + answer.value(QLatin1String("error")).toString();
     }
     for (const QString &section : {QStringLiteral("dialog"), QStringLiteral("messages"), QStringLiteral("changed"), QStringLiteral("pauses"),
-                                   QStringLiteral("frames")}) {
+                                   QStringLiteral("frames"), QStringLiteral("words")}) {
         const QJsonArray lines = answer.value(section).toArray();
         if (!answer.contains(section) || (lines.isEmpty() && section == QLatin1String("dialog"))) {
             continue;

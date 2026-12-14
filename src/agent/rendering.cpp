@@ -3,13 +3,17 @@
     SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
 */
 
-#include "timelinepicture.h"
+#include "rendering.h"
 #include "core.h"
 #include "doc/kthumb.h"
 
+#include <QFile>
 #include <QPainter>
 
+#include <mlt++/MltConsumer.h>
+
 #include <cmath>
+#include <cstring>
 #include <memory>
 
 namespace {
@@ -87,4 +91,33 @@ QImage pictureOfRange(const QByteArray &project, int from, int to, const QList<i
         write({x + 2, picture.height() - soundHeight}, cut, cutColor);
     }
     return picture;
+}
+
+QList<qint16> soundOfRange(const QByteArray &project, int from, int to, const QString &path)
+{
+    Mlt::Producer producer(pCore->getProjectProfile(), "xml-string", project.constData());
+    if (!producer.is_valid()) {
+        return {};
+    }
+    producer.set_in_and_out(from, to - 1);
+    Mlt::Consumer writer(pCore->getProjectProfile(), "avformat", path.toUtf8().constData());
+    writer.set("f", "wav");
+    writer.set("acodec", "pcm_s16le");
+    writer.set("ar", 16000);
+    writer.set("ac", 1);
+    writer.set("vn", 1);
+    writer.set("real_time", -1); // Skip nothing
+    writer.set("terminate_on_pause", 1);
+    writer.connect(producer);
+    writer.run();
+    writer.stop(); // Closing it while its other thread still finishes crashes MLT
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    const QByteArray wav = file.readAll();
+    const qsizetype data = wav.indexOf("data") + 8; // After the name and the size of this section
+    QList<qint16> samples(std::max<qsizetype>(0, (wav.size() - data) / 2));
+    std::memcpy(samples.data(), wav.constData() + data, samples.size() * 2);
+    return samples;
 }

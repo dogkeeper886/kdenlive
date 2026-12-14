@@ -16,3 +16,8 @@ RUN dnf install -y --setopt=install_weak_deps=False xorg-x11-server-Xvfb xorg-x1
  && pip3 install dogtail==2.1.2 && dnf clean all
 # For check-agent.sh: a Kdenlive built on a PC that has this library needs it here too
 RUN dnf install -y --setopt=install_weak_deps=False libimobiledevice && dnf clean all
+# For check-mcp.py: flite speaks a test sentence, and the speech recognition that Kdenlive supports hears it
+RUN dnf install -y --setopt=install_weak_deps=False flite unzip && dnf clean all && pip3 install vosk==0.3.45 srt==3.5.3 \
+ && curl -fsSLo /tmp/model.zip https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip \
+ && echo "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498  /tmp/model.zip" | sha256sum -c \
+ && unzip -q /tmp/model.zip -d /opt/speechmodels && rm /tmp/model.zip

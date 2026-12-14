@@ -17,3 +17,7 @@
     @param cuts The positions where a clip starts or ends
  */
 QImage pictureOfRange(const QByteArray &project, int from, int to, const QList<int> &frames, const QList<int> &cuts);
+
+/** @brief Writes the finished sound of a part of a project to the WAV file @p path, as speech recognition takes it:
+    one channel, 16000 samples per second. Returns the samples, or nothing when it fails. */
+QList<qint16> soundOfRange(const QByteArray &project, int from, int to, const QString &path);

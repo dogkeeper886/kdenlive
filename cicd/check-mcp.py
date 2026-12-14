@@ -11,6 +11,7 @@ import json
 import os
 import re
 import subprocess
+import wave
 import xml.etree.ElementTree as xml
 
 from window import LOGS, app, around, clips_in_bin, enabled, expect, field, in_bin, likeness, nameless, parts, picture, press, project_with_names, shown_in_stack, start, whole_window, windows
@@ -369,3 +370,45 @@ call("click", ref=ref('button "Mute"', inside='grouping "A1"'))
 expect("watch draws the sound of the finished video, so a muted track is silent", lambda: loud_parts(watch(250, 350)[1], 250, 350), lambda got: got == [])
 expect("watch refuses a range outside the project", lambda: call("watch", **{"from": 300, "to": 5000}), lambda got: got.startswith("status: failed\nerror: The project goes from 0 to "))
 expect("watch shows every frame of a range with fewer than 12", lambda: shown_frames(watch(298, 302)[0]), lambda got: got == [(298, ""), (299, ""), (300, "dashboard.avi"), (301, "")])
+expect("listen says how to set up speech recognition", lambda: call("listen", **{"from": 0, "to": 100}), lambda got: got.startswith("status: failed\nerror: ") and "Settings > Configure Kdenlive > Plugins" in got)
+
+# The owner says a sentence, stops, and says it again. A synthetic voice speaks at 1, 5 and 9 seconds
+for number, sentence in enumerate(("The power goes up to two hundred watts.", "The power goes up to two hundred watts.", "The model is in memory.")):
+    subprocess.run(["flite", "-voice", "slt", "-t", sentence, "-o", f"/tmp/sentence-{number}.wav"], check=True)
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=hd1080:r=25:d=12", "-i", "/tmp/sentence-0.wav", "-i", "/tmp/sentence-1.wav", "-i", "/tmp/sentence-2.wav",
+                "-filter_complex", "[1]aresample=48000,adelay=1000[a];[2]aresample=48000,adelay=5000[b];[3]aresample=48000,adelay=9000[c];[a][b][c]amix=3:normalize=0,apad=whole_dur=12[d]",
+                "-map", "0", "-map", "[d]", "-vf", "scale=out_color_matrix=bt709", "-c:v", "utvideo", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-c:a", "pcm_s16le", "/tmp/spoken.avi"], check=True)
+
+
+def heard(start, end):
+    """The lines of listen: the first and the last frame, and the words with their frames."""
+    answer = call("listen", **{"from": start, "to": end})
+    lines = re.findall(r"^  from=(\d+) to=(\d+) loudness=(-?\d+) dB: (.*)$", answer, re.M)
+    return [(int(first), int(last), " ".join(re.findall(r"\[\d+\](\S+)", words)), [int(at) for at in re.findall(r"\[(\d+)\]", words)]) for first, last, _, words in lines] or answer
+
+
+start("--no-welcome", settings="[misc]\nagentControl=true\n[speech]\nspeechEngine=vosk\nspeech_system_python=true\nspeech_system_python_path=/usr/bin/python3\n"
+      "vosk_folder_path=/opt/speechmodels\nvosk_text_model=vosk-model-small-en-us-0.15\n")
+expect("an empty project opens for a spoken recording", windows, lambda got: got == ["Untitled / HD 1080p 25 fps — Kdenlive"], 60)
+click('buttonmenu "Add Clip or Folder…"')
+use("type", 'combobox "Name:"', text="/tmp/spoken.avi")
+call("handle_dialog", button="OK")
+expect("spoken.avi is in the Project Bin", in_bin, lambda got: "spoken.avi" in got, 60)
+expect("listen says that the timeline is empty", lambda: call("listen", **{"from": 0, "to": 100}), lambda got: got == "status: failed\nerror: The timeline is empty, or no project is open. Take a snapshot.")
+click('treeitem "spoken.avi"')
+for name in "Sequence", "Insertion", "Insert Clip Zone in Timeline":  # With speech recognition, the window starts too narrow to show the button
+    click(f'menuitem "{name}"')
+take = "the power goes up to two hundred watts"
+spoken = heard(0, 300)
+expect("listen hears both takes and the sentence after them", lambda: [line[2] for line in spoken], lambda got: len(got) == 3 and got[:2] == [take, take] and "memory" in got[2])
+expect("listen says at which frames they start", lambda: [line[0] for line in spoken], lambda got: all(0 <= at - second * 25 <= 8 for at, second in zip(got, (1, 5, 9))))
+with wave.open("/tmp/sentence-0.wav") as sentence:
+    ends = 25 * (1 + sentence.getnframes() / sentence.getframerate())
+expect("every word has its frame, in order, and the sentence ends where the voice does", lambda: (spoken[0][3], spoken[0][1], ends),
+       lambda got: len(got[0]) == 8 and got[0] == sorted(set(got[0])) and got[0][0] == spoken[0][0] and got[0][-1] < got[1] and abs(got[1] - ends) <= 8)
+expect("listen to a part gives the same frames", lambda: heard(110, 210), lambda got: len(got) == 1 and got[0][2] == take and abs(got[0][0] - spoken[1][0]) <= 2)
+cut_range(spoken[0][0], spoken[1][0], revision(call("snapshot")))
+expect("after the cut of the first take, the sentence is heard once", lambda: [line[2] for line in heard(0, 300 - spoken[1][0] + spoken[0][0])], lambda got: len(got) == 2 and got[0] == take and "memory" in got[1])
+call("click", ref=ref('button "Mute"', inside='grouping "A1"'))
+expect("listen hears the finished video, so a muted track has no words", lambda: call("listen", **{"from": 0, "to": 100}), lambda got: "\nwords: nothing" in got)
+expect("listen refuses a range outside the project", lambda: call("listen", **{"from": 100, "to": 5000}), lambda got: got.startswith("status: failed\nerror: The project goes from 0 to "))
